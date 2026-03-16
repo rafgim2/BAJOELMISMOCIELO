@@ -246,7 +246,7 @@ function setupDovePlane(){
       depthTest: false
     });
     dovePlane = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
-    dovePlane.position.set(0, 0.05, 0.11);
+    dovePlane.position.set(0, 0.05, 0.25);
     dovePlane.renderOrder = 5000;
     doveGroup.add(dovePlane);
   };
@@ -269,7 +269,7 @@ function updateDove(t){
   const fadeOut = p > 0.78 ? 1 - ((p - 0.78) / 0.22) : 1;
   const a = Math.max(0, Math.min(1, fadeIn * fadeOut));
   dovePlane.material.opacity += (0.98 * a - dovePlane.material.opacity) * 0.12;
-  const s = 0.98 + 0.05 * Math.sin((t - DOVE_START) * 1.8);
+  const s = 1.40 + 0.08 * Math.sin((t - DOVE_START) * 1.8);
   dovePlane.scale.setScalar(s);
 }
 
@@ -343,7 +343,7 @@ const tempUp = new THREE.Vector3();
 let worldSlots = [];
 
 function buildScreenSideSlots(){
-  const rowsY = [1.18, 0.10, -1.16]; // verso 1 arriba, 2 medio, 3 abajo
+  const rowsY = [1.18, 0.10, -0.55]; // verso 1 arriba, 2 medio, 3 abajo
   const leftX = -1.00;
   const rightX = 1.00;
   const targetZ = 0.46; // misma distancia para todos, delante de la pantalla
