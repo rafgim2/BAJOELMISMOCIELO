@@ -350,13 +350,27 @@ function buildScreenSideSlots(){
   const spawnZ = 0.30;
   const leftOffsets = [0.30, 0.18, 0.06, -0.06, -0.18, -0.30, -0.42];
   const rightOffsets = [0.36, 0.24, 0.12, 0.00, -0.12, -0.24, -0.36, -0.48];
+  const centerSpread = [-1.00, -0.72, -0.48, -0.24, 0.00, 0.24, 0.48, 0.72, 1.00, -0.86, -0.58, -0.30, 0.30, 0.58, 0.86];
+  const centerYOffsetVerse1 = [0.18, 0.30, 0.12, 0.24, 0.34, 0.20, 0.10, 0.26, 0.16, 0.28, 0.14, 0.22, 0.08, 0.18, 0.12];
+  const centerYOffsetVerse3 = [0.18, 0.08, 0.20, 0.10, 0.24, 0.06, 0.16, 0.10, 0.18, 0.04, 0.14, 0.02, 0.12, 0.00, 0.08];
 
   return rowsY.flatMap((baseY, verseIndex) => {
     return Array.from({ length: HAIKU_LANGUAGES.length }, (_, langIndex) => {
-      const isLeft = langIndex < 7;
-      const i = isLeft ? langIndex : langIndex - 7;
-      const x = isLeft ? leftX : rightX;
-      const y = baseY + (isLeft ? leftOffsets[i] : rightOffsets[i]);
+      let x, y;
+
+      if (verseIndex === 1) {
+        const isLeft = langIndex < 7;
+        const i = isLeft ? langIndex : langIndex - 7;
+        x = isLeft ? leftX : rightX;
+        y = baseY + (isLeft ? leftOffsets[i] : rightOffsets[i]);
+      } else if (verseIndex === 0) {
+        x = centerSpread[langIndex];
+        y = baseY + centerYOffsetVerse1[langIndex];
+      } else {
+        x = centerSpread[langIndex];
+        y = baseY + centerYOffsetVerse3[langIndex];
+      }
+
       const spawnX = 0.00;
       const spawnY = 0.00;
       return {
