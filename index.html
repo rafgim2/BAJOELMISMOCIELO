@@ -266,11 +266,11 @@ const tempUp = new THREE.Vector3();
 let worldSlots = [];
 
 function buildScreenSideSlots(){
-  const rowsY = [0.78, 0.04, -0.78]; // verso 1 arriba, 2 medio, 3 abajo
-  const yJitter = [0.22, -0.06, 0.16, -0.18, 0.05, -0.22, 0.11, -0.08, 0.20, -0.16, 0.07, -0.20, 0.14, -0.05, 0.18];
-  const leftCols  = [-1.45, -1.33, -1.20, -1.08, -0.96, -0.85, -0.75];
-  const rightCols = [ 0.75,  0.85,  0.96,  1.08,  1.20,  1.33,  1.45,  1.58];
-  const sideBend  = [0.10, 0.08, 0.06, 0.045, 0.03, 0.018, 0.008, 0.0];
+  const rowsY = [0.92, 0.02, -0.92]; // verso 1 arriba, 2 medio, 3 abajo
+  const yJitter = [0.30, -0.10, 0.22, -0.24, 0.08, -0.30, 0.15, -0.12, 0.28, -0.20, 0.10, -0.27, 0.18, -0.08, 0.24];
+  const leftCols  = [-1.40, -1.28, -1.15, -1.02, -0.90, -0.79, -0.69];
+  const rightCols = [ 0.69,  0.79,  0.90,  1.02,  1.15,  1.28,  1.40,  1.54];
+  const sideBend  = [0.16, 0.13, 0.10, 0.075, 0.05, 0.03, 0.015, 0.0];
 
   return rowsY.flatMap((baseY, verseIndex) => {
     return Array.from({ length: HAIKU_LANGUAGES.length }, (_, langIndex) => {
@@ -278,10 +278,10 @@ function buildScreenSideSlots(){
       const i = isLeft ? langIndex : langIndex - 7;
       const x = isLeft ? leftCols[i] : rightCols[i];
       const zCurve = sideBend[i] || 0.0;
-      const towardViewer = 0.26 + langIndex * 0.055; // cada idioma nuevo queda claramente por delante del anterior
-      const stackLift = (langIndex % 2 === 0 ? 1 : -1) * (0.018 + i * 0.006);
+      const towardViewer = 0.34 + langIndex * 0.075; // cada idioma nuevo queda claramente por delante del anterior
+      const stackLift = (langIndex % 2 === 0 ? 1 : -1) * (0.030 + i * 0.010);
       const y = baseY + yJitter[langIndex] + stackLift;
-      const spawnX = isLeft ? -0.44 : 0.44;
+      const spawnX = isLeft ? -0.40 : 0.40;
       return {
         verseIndex,
         langIndex,
@@ -314,14 +314,14 @@ function wrapTextByWidth(ctx, text, maxWidth){
 function makeTextPlane(text, rtl = false){
   const canvas = document.createElement("canvas");
   const ctx = canvas.getContext("2d");
-  const fontPx = 50;
+  const fontPx = 44;
   ctx.font = `600 ${fontPx}px system-ui, -apple-system, "Segoe UI", Arial, sans-serif`;
   const maxTextWidth = 780;
   const lines = wrapTextByWidth(ctx, text, maxTextWidth);
   const widths = lines.map(line => ctx.measureText(line).width);
-  const paddingX = 42;
-  const paddingY = 26;
-  const lineH = 58;
+  const paddingX = 36;
+  const paddingY = 22;
+  const lineH = 50;
   canvas.width = Math.ceil(Math.max(...widths, 120) + paddingX*2);
   canvas.height = Math.ceil(lines.length * lineH + paddingY*2);
 
@@ -360,7 +360,7 @@ function makeTextPlane(text, rtl = false){
   texture.generateMipmaps = false;
 
   const aspect = canvas.width / canvas.height;
-  const physicalH = 0.19 + Math.max(0, lines.length - 1) * 0.05;
+  const physicalH = 0.155 + Math.max(0, lines.length - 1) * 0.042;
   const physicalW = Math.min(1.08, physicalH * aspect);
 
   const material = new THREE.MeshBasicMaterial({
@@ -397,7 +397,7 @@ function buildTimeline(){
     for (let langIndex=0; langIndex<HAIKU_LANGUAGES.length; langIndex++){
       const item = HAIKU_LANGUAGES[langIndex];
       list.push({
-        time: verseIndex * VERSE_DURATION + langIndex * APPEAR_INTERVAL,
+        time: 5 + verseIndex * VERSE_DURATION + langIndex * APPEAR_INTERVAL,
         verseIndex,
         langIndex,
         text: item.verses[verseIndex],
@@ -437,16 +437,23 @@ function spawnTimelineLine(entry){
 
   const plane = makeTextPlane(entry.text, entry.rtl);
   plane.position.copy(slot.spawn);
-  plane.scale.setScalar(0.86);
-  plane.renderOrder = 997 + triggeredLines.length;
+  plane.scale.setScalar(0.80);
+  plane.renderOrder = 2000 + triggeredLines.length * 4;
   scene.add(plane);
+
+  for (const prev of triggeredLines){
+    prev.targetOpacity = Math.max(0.34, prev.targetOpacity * 0.82);
+    prev.mesh.renderOrder = Math.max(1000, prev.mesh.renderOrder - 1);
+  }
 
   triggeredLines.push({
     mesh: plane,
     from: slot.spawn.clone(),
     to: slot.target.clone(),
     bornAt: video.currentTime,
-    duration: 1.25
+    duration: 1.25,
+    targetOpacity: 0.98,
+    activeWindow: 1.10
   });
 }
 
@@ -464,9 +471,14 @@ function updateMural(t){
     const p = THREE.MathUtils.clamp((t - item.bornAt) / item.duration, 0, 1);
     const eased = 1 - Math.pow(1 - p, 3);
     item.mesh.position.lerpVectors(item.from, item.to, eased);
-    const s = 0.86 + 0.14 * eased;
-    item.mesh.scale.setScalar(s);
-    item.mesh.material.opacity = THREE.MathUtils.clamp(p * 1.8, 0, 0.98);
+    const introScale = 0.80 + 0.14 * eased;
+    const isCurrent = (t - item.bornAt) <= item.activeWindow;
+    const pulse = isCurrent ? (1.0 + 0.025 * Math.sin((t - item.bornAt) * 7.5)) : 1.0;
+    item.mesh.scale.setScalar(introScale * pulse);
+
+    const targetAlpha = isCurrent ? 0.98 : item.targetOpacity;
+    item.mesh.material.opacity += (targetAlpha - item.mesh.material.opacity) * 0.10;
+
     item.mesh.lookAt(tempLookTarget);
   }
 }
