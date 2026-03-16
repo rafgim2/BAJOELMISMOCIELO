@@ -266,21 +266,33 @@ function getCameraYaw(){
   return Math.atan2(forward.x, forward.z);
 }
 
-function buildArcSlots(){
-  const degrees = [-84,-74,-64,-54,-44,-36,-28, 28,36,44,52,60,68,76,84];
-  const radius = 2.22;
-  const ys = [0.72, 0.14, -0.44]; // verso 1 arriba, 2 centro, 3 abajo
-  return ys.flatMap((y, verseIndex) => degrees.map((deg, langIndex) => {
-    const rad = THREE.MathUtils.degToRad(deg);
-    return {
-      verseIndex,
-      langIndex,
-      target: new THREE.Vector3(Math.sin(rad) * radius, y, -Math.cos(rad) * radius),
-      spawn: new THREE.Vector3(Math.sin(rad) * 0.14, y + 0.05, -1.12)
-    };
-  }));
+function buildFrontSlots(){
+  const ys = [0.82, 0.18, -0.46]; // verso 1 arriba, 2 centro, 3 abajo
+  const yJitter = [0.11, -0.04, 0.08, -0.09, 0.03, -0.12, 0.06, -0.05, 0.10, -0.08, 0.04, -0.11, 0.07, -0.03, 0.09];
+  const leftX  = [-1.82, -1.66, -1.49, -1.32, -1.15, -0.99, -0.84];
+  const rightX = [ 0.84,  0.99,  1.15,  1.32,  1.49,  1.66,  1.82,  1.98];
+  const leftZ  = [-1.84, -1.73, -1.63, -1.54, -1.47, -1.41, -1.36];
+  const rightZ = [-1.36, -1.41, -1.47, -1.54, -1.63, -1.73, -1.84, -1.96];
+
+  return ys.flatMap((baseY, verseIndex) => {
+    return Array.from({ length: HAIKU_LANGUAGES.length }, (_, langIndex) => {
+      const isLeft = langIndex < 7;
+      const i = isLeft ? langIndex : langIndex - 7;
+      const x = isLeft ? leftX[i] : rightX[i];
+      const zBase = isLeft ? leftZ[i] : rightZ[i];
+      const z = zBase + langIndex * 0.018; // los que llegan después quedan un poco más cerca del espectador
+      const y = baseY + yJitter[langIndex] + (isLeft ? -0.01 * i : 0.01 * i);
+      const spawnX = isLeft ? -0.52 : 0.52;
+      return {
+        verseIndex,
+        langIndex,
+        target: new THREE.Vector3(x, y, z),
+        spawn: new THREE.Vector3(spawnX, baseY + yJitter[langIndex] * 0.35, -1.04)
+      };
+    });
+  });
 }
-const ARC_SLOTS = buildArcSlots();
+const ARC_SLOTS = buildFrontSlots();
 
 function wrapTextByWidth(ctx, text, maxWidth){
   if (!text.includes(" ")) return [text];
@@ -356,6 +368,7 @@ function makeTextPlane(text, rtl = false){
     map: texture,
     transparent: true,
     depthWrite: false,
+    depthTest: false,
     opacity: 0
   });
 
@@ -415,6 +428,7 @@ function spawnTimelineLine(entry){
   const plane = makeTextPlane(entry.text, entry.rtl);
   plane.position.copy(slot.spawn);
   plane.scale.setScalar(0.86);
+  plane.renderOrder = 997 + triggeredLines.length;
   muralRoot.add(plane);
 
   triggeredLines.push({
