@@ -342,37 +342,51 @@ const tempRight = new THREE.Vector3();
 const tempUp = new THREE.Vector3();
 let worldSlots = [];
 
+
 function buildScreenSideSlots(){
   const rowsY = [1.18, 0.10, -0.95]; // verso 1 arriba, 2 medio, 3 abajo
   const leftX = -1.00;
   const rightX = 1.00;
-  const targetZ = 0.46; // misma distancia para todos, delante de la pantalla
+  const targetZ = 0.46;
   const spawnZ = 0.30;
+
   const leftOffsets = [0.30, 0.18, 0.06, -0.06, -0.18, -0.30, -0.42];
   const rightOffsets = [0.36, 0.24, 0.12, 0.00, -0.12, -0.24, -0.36, -0.48];
-  const centerSpread = [-1.00, -0.72, -0.48, -0.24, 0.00, 0.24, 0.48, 0.72, 1.00, -0.86, -0.58, -0.30, 0.30, 0.58, 0.86];
-  const centerYOffsetVerse1 = [0.18, 0.30, 0.12, 0.24, 0.34, 0.20, 0.10, 0.26, 0.16, 0.28, 0.14, 0.22, 0.08, 0.18, 0.12];
-  const centerYOffsetVerse3 = [0.18, 0.08, 0.20, 0.10, 0.24, 0.06, 0.16, 0.10, 0.18, 0.04, 0.14, 0.02, 0.12, 0.00, 0.08];
+
+  // distribución ordenada para verso 1 y 3 (rejilla 5x3)
+  const gridX = [-0.9, -0.45, 0, 0.45, 0.9];
+  const gridYTop = [0.28, 0.14, 0.00];   
+  const gridYBottom = [0.00, -0.16, -0.32]; 
 
   return rowsY.flatMap((baseY, verseIndex) => {
     return Array.from({ length: HAIKU_LANGUAGES.length }, (_, langIndex) => {
+
       let x, y;
 
-      if (verseIndex === 1) {
+      if (verseIndex === 1){
         const isLeft = langIndex < 7;
         const i = isLeft ? langIndex : langIndex - 7;
         x = isLeft ? leftX : rightX;
         y = baseY + (isLeft ? leftOffsets[i] : rightOffsets[i]);
-      } else if (verseIndex === 0) {
-        x = centerSpread[langIndex];
-        y = baseY + centerYOffsetVerse1[langIndex];
-      } else {
-        x = centerSpread[langIndex];
-        y = baseY + centerYOffsetVerse3[langIndex];
+      }
+
+      else if (verseIndex === 0){
+        const col = langIndex % 5;
+        const row = Math.floor(langIndex / 5);
+        x = gridX[col];
+        y = baseY + gridYTop[row];
+      }
+
+      else{
+        const col = langIndex % 5;
+        const row = Math.floor(langIndex / 5);
+        x = gridX[col];
+        y = baseY + gridYBottom[row];
       }
 
       const spawnX = 0.00;
       const spawnY = 0.00;
+
       return {
         verseIndex,
         langIndex,
@@ -382,6 +396,7 @@ function buildScreenSideSlots(){
     });
   });
 }
+
 const ARC_SLOTS = buildScreenSideSlots();
 
 function wrapTextByWidth(ctx, text, maxWidth){
@@ -1359,3 +1374,4 @@ log("✅ App cargada.");
 </script>
 </body>
 </html>
+
