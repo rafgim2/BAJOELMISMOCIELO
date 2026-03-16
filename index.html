@@ -548,7 +548,7 @@ function spawnTimelineLine(entry){
   scene.add(plane);
 
   for (const prev of triggeredLines){
-    prev.targetOpacity = Math.max(0.34, prev.targetOpacity * 0.82);
+    prev.targetOpacity = 0.98;
     prev.mesh.renderOrder = Math.max(1000, prev.mesh.renderOrder - 1);
   }
 
@@ -582,7 +582,7 @@ function updateMural(t){
     const pulse = isCurrent ? (1.0 + 0.025 * Math.sin((t - item.bornAt) * 7.5)) : 1.0;
     item.mesh.scale.setScalar(introScale * pulse);
 
-    const targetAlpha = isCurrent ? 0.98 : item.targetOpacity;
+    const targetAlpha = 0.98;
     item.mesh.material.opacity += (targetAlpha - item.mesh.material.opacity) * 0.10;
 
     item.mesh.lookAt(tempLookTarget);
@@ -692,6 +692,15 @@ const COMET_TRAIL_RATE = 210;
 const COMET_TRAIL_LIFE = 3.3;
 const COMET_ATTRACT_MUL = 3.8;
 const COMET_TO_VIEWER_PUSH = 0.26;
+
+// Partículas MIDI aleatorias en el campo visual
+const MIDI_VIEWER_PARTICLES = true;
+const MIDI_VIEWER_SPAWNS_PER_HIT = 2;
+const MIDI_VIEWER_SPAWN_PROB = 0.95;
+const VIEWER_Z_NEAR = 0.55;
+const VIEWER_Z_FAR  = 1.35;
+const VIEWER_X_MAX  = 0.75;
+const VIEWER_Y_MAX  = 0.45;
 
 const positions = new Float32Array(MAX_PARTICLES * 3);
 const colors    = new Float32Array(MAX_PARTICLES * 3);
@@ -917,6 +926,15 @@ function spawnParticlesFrom(worldPos, isRightSide){
   pGeom.attributes.position.needsUpdate = true;
   pGeom.attributes.color.needsUpdate = true;
   pGeom.attributes.aAlpha.needsUpdate = true;
+}
+
+function spawnViewerMidiParticles(isRightSide){
+  if (!MIDI_VIEWER_PARTICLES) return;
+  for (let n=0; n<MIDI_VIEWER_SPAWNS_PER_HIT; n++){
+    if (Math.random() > MIDI_VIEWER_SPAWN_PROB) continue;
+    randomViewerWorldPos(tmpViewerPos, VIEWER_Z_NEAR, VIEWER_Z_FAR, VIEWER_X_MAX, VIEWER_Y_MAX);
+    spawnParticlesFrom(tmpViewerPos, isRightSide);
+  }
 }
 
 function spawnTitleParticlesAt(worldPos){
@@ -1169,6 +1187,7 @@ function tickHand(times, which, videoTime, midiTime){
             spawnParticlesFrom(pickMobileSpawn(true), true);
           }
           spawnParticlesFrom(pickMobileSpawn(true), true);
+          spawnViewerMidiParticles(true);
         }
         rightIdx++;
         continue;
@@ -1192,6 +1211,7 @@ function tickHand(times, which, videoTime, midiTime){
             spawnParticlesFrom(pickMobileSpawn(false), false);
           }
           spawnParticlesFrom(pickMobileSpawn(false), false);
+          spawnViewerMidiParticles(false);
         }
         leftIdx++;
         continue;
@@ -1374,4 +1394,3 @@ log("✅ App cargada.");
 </script>
 </body>
 </html>
-
