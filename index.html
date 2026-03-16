@@ -54,8 +54,8 @@ const log = (m) => { logEl.textContent += (logEl.textContent ? "\n" : "") + m; }
 const TOTAL_DURATION = 120.0;
 const VERSE_DURATION = 40.0;
 const APPEAR_INTERVAL = VERSE_DURATION / HAIKU_LANGUAGES.length;
-const DOVE_START = 110.0;
-const DOVE_END = 120.0;
+const DOVE_START = 126.0;
+const DOVE_END = 136.0;
 const DOVE_URL = "./paloma.png";
 
 const MIDI_RIGHT_URL = "./dream14iz.mid";
@@ -236,7 +236,7 @@ function setupDovePlane(){
   img.onload = () => {
     const tex = makeBlackTransparentTexture(img);
     const aspect = (img.naturalWidth || img.width) / Math.max(1, (img.naturalHeight || img.height));
-    const h = 0.58;
+    const h = 0.78;
     const w = h * aspect;
     const mat = new THREE.MeshBasicMaterial({
       map: tex,
@@ -246,7 +246,7 @@ function setupDovePlane(){
       depthTest: false
     });
     dovePlane = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
-    dovePlane.position.set(0, 0.02, 0.055);
+    dovePlane.position.set(0, 0.05, 0.11);
     dovePlane.renderOrder = 5000;
     doveGroup.add(dovePlane);
   };
