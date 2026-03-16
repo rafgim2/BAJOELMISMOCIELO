@@ -14,7 +14,7 @@
     background:rgba(255,255,255,.07);
     padding:24px;border-radius:22px;max-width:760px;width:92%;
     border:2px solid rgba(255,220,150,.75);
-    box-shadow:0 0 20px rgba(255,215,120,.20), inset 0 0 12px rgba(255,245,220,.10);
+    box-shadow:0 0 20px rgba(130,255,170,.20), inset 0 0 12px rgba(220,255,235,.10);
     backdrop-filter: blur(6px);
   }
   button{
@@ -37,7 +37,7 @@
     <button id="startExperience">🌟 Iniciar experiencia</button>
     <div class="small" id="log"></div>
     <div style="margin-top:18px; text-align:right; font-size:14px; opacity:.75;">
-      <a href="https://www.youtube.com/@rafgim" target="_blank" style="color:#f6deb0; text-decoration:none;">© By Rafael Gimeno</a>
+      <a href="https://www.youtube.com/@rafgim" target="_blank" style="color:#b7ffcf; text-decoration:none;">© By Rafael Gimeno</a>
     </div>
   </div>
 </div>
@@ -215,10 +215,10 @@ function drawGradient(phase, energy){
   const a = 0.88 + energy * 0.08;
   const grd = gctx.createLinearGradient(0, 256, 512, 256);
   grd.addColorStop(0.00, `rgba(255,255,255,${a})`);
-  grd.addColorStop(0.28 + wob*0.3, `rgba(255,244,222,${a})`);
-  grd.addColorStop(0.56, `rgba(255,225,165,${a})`);
-  grd.addColorStop(0.78 - wob*0.3, `rgba(238,192,90,${a})`);
-  grd.addColorStop(1.00, `rgba(204,154,46,${a})`);
+  grd.addColorStop(0.28 + wob*0.3, `rgba(228,255,238,${a})`);
+  grd.addColorStop(0.56, `rgba(170,245,195,${a})`);
+  grd.addColorStop(0.78 - wob*0.3, `rgba(92,214,132,${a})`);
+  grd.addColorStop(1.00, `rgba(38,156,88,${a})`);
   gctx.fillStyle = grd;
   gctx.fillRect(0,0,512,512);
 
@@ -266,13 +266,13 @@ const tempUp = new THREE.Vector3();
 let worldSlots = [];
 
 function buildScreenSideSlots(){
-  const rowsY = [0.98, 0.06, -0.98]; // verso 1 arriba, 2 medio, 3 abajo
-  const leftX = -1.06;
-  const rightX = 1.06;
+  const rowsY = [1.18, 0.10, -1.16]; // verso 1 arriba, 2 medio, 3 abajo
+  const leftX = -1.00;
+  const rightX = 1.00;
   const targetZ = 0.46; // misma distancia para todos, delante de la pantalla
-  const spawnZ = 0.34;
-  const leftOffsets = [0.40, 0.26, 0.12, -0.02, -0.16, -0.30, -0.44];
-  const rightOffsets = [0.47, 0.33, 0.19, 0.05, -0.09, -0.23, -0.37, -0.51];
+  const spawnZ = 0.30;
+  const leftOffsets = [0.30, 0.18, 0.06, -0.06, -0.18, -0.30, -0.42];
+  const rightOffsets = [0.36, 0.24, 0.12, 0.00, -0.12, -0.24, -0.36, -0.48];
 
   return rowsY.flatMap((baseY, verseIndex) => {
     return Array.from({ length: HAIKU_LANGUAGES.length }, (_, langIndex) => {
@@ -280,12 +280,13 @@ function buildScreenSideSlots(){
       const i = isLeft ? langIndex : langIndex - 7;
       const x = isLeft ? leftX : rightX;
       const y = baseY + (isLeft ? leftOffsets[i] : rightOffsets[i]);
-      const spawnX = isLeft ? -0.32 : 0.32;
+      const spawnX = isLeft ? -0.16 : 0.16;
+      const spawnY = baseY + (isLeft ? 0.03 : -0.03);
       return {
         verseIndex,
         langIndex,
         targetLocal: new THREE.Vector3(x, y, targetZ),
-        spawnLocal: new THREE.Vector3(spawnX, baseY, spawnZ)
+        spawnLocal: new THREE.Vector3(spawnX, spawnY, spawnZ)
       };
     });
   });
@@ -313,14 +314,14 @@ function wrapTextByWidth(ctx, text, maxWidth){
 function makeTextPlane(text, rtl = false){
   const canvas = document.createElement("canvas");
   const ctx = canvas.getContext("2d");
-  const fontPx = 40;
+  const fontPx = 34;
   ctx.font = `600 ${fontPx}px system-ui, -apple-system, "Segoe UI", Arial, sans-serif`;
   const maxTextWidth = 780;
   const lines = wrapTextByWidth(ctx, text, maxTextWidth);
   const widths = lines.map(line => ctx.measureText(line).width);
-  const paddingX = 36;
-  const paddingY = 22;
-  const lineH = 50;
+  const paddingX = 32;
+  const paddingY = 20;
+  const lineH = 44;
   canvas.width = Math.ceil(Math.max(...widths, 120) + paddingX*2);
   canvas.height = Math.ceil(lines.length * lineH + paddingY*2);
 
@@ -333,12 +334,12 @@ function makeTextPlane(text, rtl = false){
 
   const bg = cx.createLinearGradient(0,0,canvas.width,canvas.height);
   bg.addColorStop(0,"rgba(255,255,255,0.12)");
-  bg.addColorStop(1,"rgba(255,215,145,0.08)");
+  bg.addColorStop(1,"rgba(110,235,150,0.08)");
   cx.fillStyle = bg;
   roundRect(cx, 0, 0, canvas.width, canvas.height, 24);
   cx.fill();
 
-  cx.strokeStyle = "rgba(255,235,200,0.28)";
+  cx.strokeStyle = "rgba(190,255,215,0.28)";
   cx.lineWidth = 2;
   roundRect(cx, 1, 1, canvas.width-2, canvas.height-2, 24);
   cx.stroke();
@@ -359,8 +360,8 @@ function makeTextPlane(text, rtl = false){
   texture.generateMipmaps = false;
 
   const aspect = canvas.width / canvas.height;
-  const physicalH = 0.138 + Math.max(0, lines.length - 1) * 0.038;
-  const physicalW = Math.min(1.08, physicalH * aspect);
+  const physicalH = 0.120 + Math.max(0, lines.length - 1) * 0.034;
+  const physicalW = Math.min(0.96, physicalH * aspect);
 
   const material = new THREE.MeshBasicMaterial({
     map: texture,
@@ -748,10 +749,10 @@ function pickMobileSpawn(isRight){ return isRight ? cornerBR : cornerBL; }
 
 function setParticleColor(i, isRightSide){
   if (isRightSide){
-    // derecha: dorado
-    colors[i*3+0] = 1.00;
-    colors[i*3+1] = 0.82 + Math.random()*0.08;
-    colors[i*3+2] = 0.34 + Math.random()*0.08;
+    // derecha: verde
+    colors[i*3+0] = 0.48 + Math.random()*0.08;
+    colors[i*3+1] = 0.88 + Math.random()*0.10;
+    colors[i*3+2] = 0.56 + Math.random()*0.08;
   } else {
     // izquierda: blanco
     const w = 0.94 + 0.06*Math.random();
@@ -767,9 +768,9 @@ function setCometTrailColor(i){
     colors[i*3+1] = w;
     colors[i*3+2] = 1.0;
   } else {
-    colors[i*3+0] = 1.00;
-    colors[i*3+1] = 0.84 + Math.random()*0.08;
-    colors[i*3+2] = 0.40 + Math.random()*0.08;
+    colors[i*3+0] = 0.50 + Math.random()*0.06;
+    colors[i*3+1] = 0.90 + Math.random()*0.08;
+    colors[i*3+2] = 0.58 + Math.random()*0.06;
   }
 }
 
@@ -981,7 +982,7 @@ function updateCometIntro(t, dt){
 
   cometSprite.visible = true;
   const mix = 0.5 + 0.5*Math.sin(t * 5.0);
-  cometMat.color.setRGB(1.0, 0.84 + 0.10*(1-mix), 0.55 + 0.45*mix);
+  cometMat.color.setRGB(0.58 + 0.22*mix, 0.90 + 0.08*(1-mix), 0.62 + 0.20*mix);
   const p = Math.max(0, Math.min(1, t / INTRO_NO_MIDI_SECONDS));
   const fadeIn  = p < 0.10 ? p / 0.10 : 1;
   const fadeOut = p > 0.92 ? 1 - ((p - 0.92) / 0.08) : 1;
