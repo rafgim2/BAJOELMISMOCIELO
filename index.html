@@ -54,6 +54,9 @@ const log = (m) => { logEl.textContent += (logEl.textContent ? "\n" : "") + m; }
 const TOTAL_DURATION = 120.0;
 const VERSE_DURATION = 40.0;
 const APPEAR_INTERVAL = VERSE_DURATION / HAIKU_LANGUAGES.length;
+const DOVE_START = 110.0;
+const DOVE_END = 120.0;
+const DOVE_URL = "./paloma.png";
 
 const MIDI_RIGHT_URL = "./dream14iz.mid";
 const MIDI_LEFT_URL  = "./dream147.mid";
@@ -195,6 +198,80 @@ const frameGroup = new THREE.Group();
 frameGroup.position.copy(screen.position);
 frameGroup.rotation.copy(screen.rotation);
 scene.add(frameGroup);
+
+// ==================== PALOMA FINAL ====================
+const doveGroup = new THREE.Group();
+doveGroup.position.copy(screen.position);
+doveGroup.rotation.copy(screen.rotation);
+scene.add(doveGroup);
+
+let dovePlane = null;
+function makeBlackTransparentTexture(image){
+  const c = document.createElement("canvas");
+  c.width = image.naturalWidth || image.width;
+  c.height = image.naturalHeight || image.height;
+  const ctx = c.getContext("2d", { willReadFrequently:true });
+  ctx.drawImage(image, 0, 0);
+  const img = ctx.getImageData(0,0,c.width,c.height);
+  const d = img.data;
+  for (let i=0; i<d.length; i+=4){
+    const r=d[i], g=d[i+1], b=d[i+2];
+    const maxc = Math.max(r,g,b);
+    const lum = 0.2126*r + 0.7152*g + 0.0722*b;
+    const alpha = maxc <= 16 ? 0 : Math.max(0, Math.min(255, lum * 1.15));
+    d[i+3] = alpha;
+  }
+  ctx.putImageData(img,0,0);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false;
+  return tex;
+}
+
+function setupDovePlane(){
+  const img = new Image();
+  img.crossOrigin = "anonymous";
+  img.onload = () => {
+    const tex = makeBlackTransparentTexture(img);
+    const aspect = (img.naturalWidth || img.width) / Math.max(1, (img.naturalHeight || img.height));
+    const h = 0.58;
+    const w = h * aspect;
+    const mat = new THREE.MeshBasicMaterial({
+      map: tex,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      depthTest: false
+    });
+    dovePlane = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+    dovePlane.position.set(0, 0.02, 0.055);
+    dovePlane.renderOrder = 5000;
+    doveGroup.add(dovePlane);
+  };
+  img.onerror = () => { log("⚠️ No se pudo cargar paloma.png"); };
+  img.src = DOVE_URL;
+}
+setupDovePlane();
+
+function updateDove(t){
+  if (!dovePlane) return;
+  if (t < DOVE_START || t > DOVE_END){
+    dovePlane.visible = false;
+    dovePlane.material.opacity = 0;
+    return;
+  }
+  dovePlane.visible = true;
+  const span = DOVE_END - DOVE_START;
+  const p = Math.max(0, Math.min(1, (t - DOVE_START) / span));
+  const fadeIn = p < 0.22 ? p / 0.22 : 1;
+  const fadeOut = p > 0.78 ? 1 - ((p - 0.78) / 0.22) : 1;
+  const a = Math.max(0, Math.min(1, fadeIn * fadeOut));
+  dovePlane.material.opacity += (0.98 * a - dovePlane.material.opacity) * 0.12;
+  const s = 0.98 + 0.05 * Math.sin((t - DOVE_START) * 1.8);
+  dovePlane.scale.setScalar(s);
+}
 
 const margin = 0.010;
 const border = 0.022;
@@ -1172,6 +1249,7 @@ renderer.setAnimationLoop(() => {
   prevVideoT = t;
 
   updateMural(t);
+  updateDove(t);
   updateTitleParticles(t, dt);
   tickHaptics(t);
   updateCometIntro(t, dt);
