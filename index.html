@@ -344,7 +344,7 @@ let worldSlots = [];
 
 
 function buildScreenSideSlots(){
-  const rowsY = [0.9, 0.10, -0.75]; // verso 1 arriba, 2 medio, 3 abajo
+  const rowsY = [0.8, 0.10, -0.75]; // verso 1 arriba, 2 medio, 3 abajo
   const leftX = -1.00;
   const rightX = 1.00;
   const targetZ = 0.46;
@@ -354,9 +354,9 @@ function buildScreenSideSlots(){
   const rightOffsets = [0.36, 0.24, 0.12, 0.00, -0.12, -0.24, -0.36, -0.48];
 
   // distribución ordenada para verso 1 y 3 (rejilla 5x3)
-  const gridX = [-0.9, -0.45, 0, 0.45, 0.9];
+  const gridX = [-1.00, -0.45, 0, 0.45, 1.00];
   const gridYTop = [0.28, 0.14, 0.00];   
-  const gridYBottom = [0.20, -0.16, -0.52]; 
+  const gridYBottom = [0.00, -0.16, -0.32]; 
 
   return rowsY.flatMap((baseY, verseIndex) => {
     return Array.from({ length: HAIKU_LANGUAGES.length }, (_, langIndex) => {
