@@ -266,26 +266,27 @@ const tempUp = new THREE.Vector3();
 let worldSlots = [];
 
 function buildScreenSideSlots(){
-  const rowsY = [0.56, 0.02, -0.52]; // verso 1 arriba, 2 medio, 3 abajo
-  const yJitter = [0.10, -0.03, 0.07, -0.08, 0.02, -0.10, 0.05, -0.04, 0.09, -0.07, 0.03, -0.09, 0.06, -0.02, 0.08];
-  const leftCols  = [-1.42, -1.29, -1.17, -1.06, -0.96, -0.87, -0.79];
-  const rightCols = [ 0.79,  0.87,  0.96,  1.06,  1.17,  1.29,  1.42,  1.56];
-  const sideBend  = [0.07, 0.05, 0.04, 0.025, 0.01, 0.0, -0.005, -0.005];
+  const rowsY = [0.78, 0.04, -0.78]; // verso 1 arriba, 2 medio, 3 abajo
+  const yJitter = [0.22, -0.06, 0.16, -0.18, 0.05, -0.22, 0.11, -0.08, 0.20, -0.16, 0.07, -0.20, 0.14, -0.05, 0.18];
+  const leftCols  = [-1.45, -1.33, -1.20, -1.08, -0.96, -0.85, -0.75];
+  const rightCols = [ 0.75,  0.85,  0.96,  1.08,  1.20,  1.33,  1.45,  1.58];
+  const sideBend  = [0.10, 0.08, 0.06, 0.045, 0.03, 0.018, 0.008, 0.0];
 
   return rowsY.flatMap((baseY, verseIndex) => {
     return Array.from({ length: HAIKU_LANGUAGES.length }, (_, langIndex) => {
       const isLeft = langIndex < 7;
       const i = isLeft ? langIndex : langIndex - 7;
       const x = isLeft ? leftCols[i] : rightCols[i];
-      const zCurve = isLeft ? sideBend[i] : sideBend[i];
-      const towardViewer = 0.12 + langIndex * 0.022; // los nuevos quedan ligeramente más delante
-      const y = baseY + yJitter[langIndex] + (isLeft ? -0.010 * i : 0.010 * i);
-      const spawnX = isLeft ? -0.52 : 0.52;
+      const zCurve = sideBend[i] || 0.0;
+      const towardViewer = 0.26 + langIndex * 0.055; // cada idioma nuevo queda claramente por delante del anterior
+      const stackLift = (langIndex % 2 === 0 ? 1 : -1) * (0.018 + i * 0.006);
+      const y = baseY + yJitter[langIndex] + stackLift;
+      const spawnX = isLeft ? -0.44 : 0.44;
       return {
         verseIndex,
         langIndex,
         targetLocal: new THREE.Vector3(x, y, zCurve + towardViewer),
-        spawnLocal: new THREE.Vector3(spawnX, baseY + yJitter[langIndex] * 0.30, 0.26)
+        spawnLocal: new THREE.Vector3(spawnX, baseY + yJitter[langIndex] * 0.22, 0.34)
       };
     });
   });
