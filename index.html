@@ -260,12 +260,10 @@ let nextLineIndex = 0;
 
 const tempCameraPos = new THREE.Vector3();
 const tempLookTarget = new THREE.Vector3();
-
-function getCameraYaw(){
-  const forward = new THREE.Vector3();
-  camera.getWorldDirection(forward).normalize();
-  return Math.atan2(-forward.x, -forward.z);
-}
+const tempForward = new THREE.Vector3();
+const tempRight = new THREE.Vector3();
+const tempUp = new THREE.Vector3();
+let worldSlots = [];
 
 function buildFrontSlots(){
   const ys = [0.82, 0.18, -0.46]; // verso 1 arriba, 2 centro, 3 abajo
@@ -417,20 +415,35 @@ function initMuralLayout(){
   nextLineIndex = 0;
 
   camera.getWorldPosition(tempCameraPos);
-  muralRoot.position.copy(tempCameraPos);
-  muralRoot.rotation.set(0, getCameraYaw(), 0);
+  camera.getWorldDirection(tempForward).normalize();
+  tempUp.set(0,1,0).applyQuaternion(camera.quaternion).normalize();
+  tempRight.crossVectors(tempForward, tempUp).normalize().negate();
+
+  worldSlots = ARC_SLOTS.map(slot => ({
+    verseIndex: slot.verseIndex,
+    langIndex: slot.langIndex,
+    spawn: tempCameraPos.clone()
+      .addScaledVector(tempForward, 1.10)
+      .addScaledVector(tempRight, slot.spawn.x)
+      .addScaledVector(tempUp, slot.spawn.y - 0.10),
+    target: tempCameraPos.clone()
+      .addScaledVector(tempForward, Math.abs(slot.target.z))
+      .addScaledVector(tempRight, slot.target.x)
+      .addScaledVector(tempUp, slot.target.y)
+  }));
+
   muralInitialized = true;
 }
 
 function spawnTimelineLine(entry){
-  const slot = ARC_SLOTS.find(s => s.verseIndex === entry.verseIndex && s.langIndex === entry.langIndex);
+  const slot = worldSlots.find(s => s.verseIndex === entry.verseIndex && s.langIndex === entry.langIndex);
   if (!slot) return;
 
   const plane = makeTextPlane(entry.text, entry.rtl);
   plane.position.copy(slot.spawn);
   plane.scale.setScalar(0.86);
   plane.renderOrder = 997 + triggeredLines.length;
-  muralRoot.add(plane);
+  scene.add(plane);
 
   triggeredLines.push({
     mesh: plane,
