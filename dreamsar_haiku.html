@@ -1,0 +1,1232 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<title>DreamsAR — Haiku de paz</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif}
+  #overlay{
+    position:fixed;inset:0;display:grid;place-items:center;
+    background:rgba(0,0,0,.86);color:#fff;z-index:20;text-align:center;padding:24px;
+  }
+  .card{
+    background:rgba(255,255,255,.07);
+    padding:24px;border-radius:22px;max-width:760px;width:92%;
+    border:2px solid rgba(255,220,150,.75);
+    box-shadow:0 0 20px rgba(255,215,120,.20), inset 0 0 12px rgba(255,245,220,.10);
+    backdrop-filter: blur(6px);
+  }
+  button{
+    padding:14px 18px;border-radius:14px;border:1px solid rgba(255,255,255,.18);
+    background:rgba(255,255,255,.12);color:#fff;cursor:pointer;margin:6px;font-size:16px;
+  }
+  .small{opacity:.82;font-size:14px;line-height:1.45;margin-top:12px;white-space:pre-wrap}
+  #log{display:none !important;}
+</style>
+</head>
+<body>
+<div id="overlay">
+  <div class="card">
+    <img src="./DREAMSAR.png" alt="Dreams AR" style="width:72%;max-width:420px;border-radius:18px;margin:0 auto 18px auto;display:block;">
+    <div style="font-size:22px;margin-bottom:8px;">Haiku de paz en 15 idiomas</div>
+    <div style="opacity:.88;line-height:1.5;margin-bottom:18px;">
+      Los versos se desplegarán a tu alrededor en un mural frontal de 180°,
+      sin tapar la pantalla.
+    </div>
+    <button id="startExperience">🌟 Iniciar experiencia</button>
+    <div class="small" id="log"></div>
+    <div style="margin-top:18px; text-align:right; font-size:14px; opacity:.75;">
+      <a href="https://www.youtube.com/@rafgim" target="_blank" style="color:#f6deb0; text-decoration:none;">© By Rafael Gimeno</a>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from "https://unpkg.com/three@0.160.0/build/three.module.js";
+import { VIDEO_URL, HAIKU_LANGUAGES } from "./cues_haiku.js";
+
+const overlay = document.getElementById("overlay");
+const logEl = document.getElementById("log");
+const log = (m) => { logEl.textContent += (logEl.textContent ? "\n" : "") + m; };
+
+// ==================== CONFIG GENERAL ====================
+const TOTAL_DURATION = 120.0;
+const VERSE_DURATION = 40.0;
+const APPEAR_INTERVAL = VERSE_DURATION / HAIKU_LANGUAGES.length;
+
+const MIDI_RIGHT_URL = "./dream14iz.mid";
+const MIDI_LEFT_URL  = "./dream147.mid";
+const MIDI_OFFSET_RIGHT = 3.4;
+const MIDI_OFFSET_LEFT  = 3.4;
+
+const HAPTIC_INTENSITY = 0.35;
+const HAPTIC_DURATION_MS = 18;
+const HAPTIC_WINDOW = 0.020;
+const MIN_PULSE_GAP = 0.010;
+const MOBILE_VIBRATION_MS = 22;
+const MOBILE_MIN_GAP = 0.055;
+
+// ==================== THREE / XR ====================
+const renderer = new THREE.WebGLRenderer({ antialias:true, alpha:true, premultipliedAlpha:true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.xr.enabled = true;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = null;
+
+const camera = new THREE.PerspectiveCamera(60, innerWidth/innerHeight, 0.1, 50);
+camera.position.set(0, 1.6, 2);
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x222222, 1.25));
+
+// ==================== VIDEO + AUDIO ====================
+const video = document.createElement("video");
+video.src = VIDEO_URL;
+video.crossOrigin = "anonymous";
+video.loop = false;
+video.preload = "auto";
+video.playsInline = true;
+video.setAttribute("playsinline","");
+video.setAttribute("webkit-playsinline","");
+video.muted = false;
+video.volume = 1.0;
+video.style.position = "fixed";
+video.style.left = "-9999px";
+video.style.top = "-9999px";
+video.width = 1; video.height = 1;
+document.body.appendChild(video);
+
+video.addEventListener("error", () => {
+  const e = video.error;
+  log("❌ Error vídeo: " + (e ? (e.code + " " + e.message) : "desconocido"));
+});
+
+const videoTex = new THREE.VideoTexture(video);
+videoTex.colorSpace = THREE.SRGBColorSpace;
+
+video.addEventListener("ended", async () => {
+  log("⏹ Vídeo finalizado → saliendo de la experiencia");
+  const s = renderer.xr.getSession?.();
+  if (s){ try{ await s.end(); }catch{} }
+  overlay.style.display = "grid";
+  NEEDS_RELOAD_AFTER_END = true;
+  resetExperienceState();
+});
+
+// ==================== VÍDEO + MARCO ====================
+function makeRoundedAlphaMask(size = 512, r = 32){
+  const c = document.createElement("canvas");
+  c.width = size; c.height = size;
+  const ctx = c.getContext("2d");
+  ctx.clearRect(0,0,size,size);
+  ctx.fillStyle = "black";
+  ctx.fillRect(0,0,size,size);
+  const x = 0, y = 0, w = size, h = size;
+  ctx.fillStyle = "white";
+  ctx.beginPath();
+  ctx.moveTo(x+r, y);
+  ctx.lineTo(x+w-r, y);
+  ctx.quadraticCurveTo(x+w, y, x+w, y+r);
+  ctx.lineTo(x+w, y+h-r);
+  ctx.quadraticCurveTo(x+w, y+h, x+w-r, y+h);
+  ctx.lineTo(x+r, y+h);
+  ctx.quadraticCurveTo(x, y+h, x, y+h-r);
+  ctx.lineTo(x, y+r);
+  ctx.quadraticCurveTo(x, y, x+r, y);
+  ctx.closePath();
+  ctx.fill();
+  const tex = new THREE.CanvasTexture(c);
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false;
+  return tex;
+}
+
+const screenW = 1.6;
+const screenH = 0.9;
+const videoMaskTex = makeRoundedAlphaMask(512, 30);
+
+const screen = new THREE.Mesh(
+  new THREE.PlaneGeometry(screenW, screenH),
+  new THREE.MeshBasicMaterial({
+    map: videoTex,
+    alphaMap: videoMaskTex,
+    transparent: true,
+    alphaTest: 0.02,
+  })
+);
+screen.position.set(0, 1.55, -1.55);
+scene.add(screen);
+
+const cornerTL = new THREE.Vector3();
+const cornerTR = new THREE.Vector3();
+const cornerBL = new THREE.Vector3();
+const cornerBR = new THREE.Vector3();
+
+function updateVideoCornersWorld(){
+  screen.updateMatrixWorld(true);
+  cornerTL.set(-screenW/2,  screenH/2, 0.0001); screen.localToWorld(cornerTL);
+  cornerTR.set( screenW/2,  screenH/2, 0.0001); screen.localToWorld(cornerTR);
+  cornerBL.set(-screenW/2, -screenH/2, 0.0001); screen.localToWorld(cornerBL);
+  cornerBR.set( screenW/2, -screenH/2, 0.0001); screen.localToWorld(cornerBR);
+}
+scene.updateMatrixWorld(true);
+updateVideoCornersWorld();
+
+function roundedRectShape(w,h,r){
+  const x = -w/2, y = -h/2;
+  const s = new THREE.Shape();
+  s.moveTo(x+r, y);
+  s.lineTo(x+w-r, y);
+  s.quadraticCurveTo(x+w, y, x+w, y+r);
+  s.lineTo(x+w, y+h-r);
+  s.quadraticCurveTo(x+w, y+h, x+w-r, y+h);
+  s.lineTo(x+r, y+h);
+  s.quadraticCurveTo(x, y+h, x, y+h-r);
+  s.lineTo(x, y+r);
+  s.quadraticCurveTo(x, y, x+r, y);
+  return s;
+}
+
+const frameGroup = new THREE.Group();
+frameGroup.position.copy(screen.position);
+frameGroup.rotation.copy(screen.rotation);
+scene.add(frameGroup);
+
+const margin = 0.010;
+const border = 0.022;
+const radius = 0.070;
+const zFront = 0.003;
+
+const gradCanvas = document.createElement("canvas");
+gradCanvas.width = 512; gradCanvas.height = 512;
+const gctx = gradCanvas.getContext("2d");
+const gradTex = new THREE.CanvasTexture(gradCanvas);
+gradTex.colorSpace = THREE.SRGBColorSpace;
+gradTex.minFilter = THREE.LinearFilter;
+gradTex.magFilter = THREE.LinearFilter;
+
+function drawGradient(phase, energy){
+  gctx.clearRect(0,0,512,512);
+  const wob = 0.08 * Math.sin(phase * 1.12);
+  const a = 0.88 + energy * 0.08;
+  const grd = gctx.createLinearGradient(0, 256, 512, 256);
+  grd.addColorStop(0.00, `rgba(255,255,255,${a})`);
+  grd.addColorStop(0.28 + wob*0.3, `rgba(255,244,222,${a})`);
+  grd.addColorStop(0.56, `rgba(255,225,165,${a})`);
+  grd.addColorStop(0.78 - wob*0.3, `rgba(238,192,90,${a})`);
+  grd.addColorStop(1.00, `rgba(204,154,46,${a})`);
+  gctx.fillStyle = grd;
+  gctx.fillRect(0,0,512,512);
+
+  const cx = 256 + Math.cos(phase*0.9) * 40;
+  const cy = 256 + Math.sin(phase*0.9) * 40;
+  const rg = gctx.createRadialGradient(cx, cy, 0, cx, cy, 220);
+  rg.addColorStop(0.0, `rgba(255,255,255, ${0.10 + energy*0.10})`);
+  rg.addColorStop(1.0, "rgba(0,0,0,0)");
+  gctx.fillStyle = rg;
+  gctx.fillRect(0,0,512,512);
+  gradTex.needsUpdate = true;
+}
+
+const outerW = screenW + margin*2;
+const outerH = screenH + margin*2;
+const innerW = outerW - border*2;
+const innerH = outerH - border*2;
+
+const outer = roundedRectShape(outerW, outerH, radius);
+const hole  = roundedRectShape(innerW, innerH, Math.max(0.001, radius - border));
+outer.holes.push(hole);
+
+const frameGeo = new THREE.ShapeGeometry(outer);
+const frameMat = new THREE.MeshBasicMaterial({ map: gradTex, transparent:true, opacity:0.84 });
+const frameMesh = new THREE.Mesh(frameGeo, frameMat);
+frameMesh.position.set(0,0,zFront);
+frameGroup.add(frameMesh);
+
+let frameEnergy = 0;
+let framePhase = 0;
+
+// ==================== MURAL DE TEXTOS ====================
+const muralRoot = new THREE.Group();
+scene.add(muralRoot);
+
+let muralInitialized = false;
+const triggeredLines = [];
+let nextLineIndex = 0;
+
+const tempCameraPos = new THREE.Vector3();
+const tempLookTarget = new THREE.Vector3();
+
+function getCameraYaw(){
+  const forward = new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion);
+  return Math.atan2(forward.x, forward.z);
+}
+
+function buildArcSlots(){
+  const degrees = [-84,-74,-64,-54,-44,-36,-28, 28,36,44,52,60,68,76,84];
+  const radius = 2.22;
+  const ys = [0.72, 0.14, -0.44]; // verso 1 arriba, 2 centro, 3 abajo
+  return ys.flatMap((y, verseIndex) => degrees.map((deg, langIndex) => {
+    const rad = THREE.MathUtils.degToRad(deg);
+    return {
+      verseIndex,
+      langIndex,
+      target: new THREE.Vector3(Math.sin(rad) * radius, y, -Math.cos(rad) * radius),
+      spawn: new THREE.Vector3(Math.sin(rad) * 0.14, y + 0.05, -1.12)
+    };
+  }));
+}
+const ARC_SLOTS = buildArcSlots();
+
+function wrapTextByWidth(ctx, text, maxWidth){
+  if (!text.includes(" ")) return [text];
+  const words = text.split(" ");
+  const lines = [];
+  let current = words[0] || "";
+  for (let i=1;i<words.length;i++){
+    const test = current + " " + words[i];
+    if (ctx.measureText(test).width <= maxWidth){
+      current = test;
+    }else{
+      lines.push(current);
+      current = words[i];
+    }
+  }
+  if (current) lines.push(current);
+  return lines;
+}
+
+function makeTextPlane(text, rtl = false){
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d");
+  const fontPx = 50;
+  ctx.font = `600 ${fontPx}px system-ui, -apple-system, "Segoe UI", Arial, sans-serif`;
+  const maxTextWidth = 780;
+  const lines = wrapTextByWidth(ctx, text, maxTextWidth);
+  const widths = lines.map(line => ctx.measureText(line).width);
+  const paddingX = 42;
+  const paddingY = 26;
+  const lineH = 58;
+  canvas.width = Math.ceil(Math.max(...widths, 120) + paddingX*2);
+  canvas.height = Math.ceil(lines.length * lineH + paddingY*2);
+
+  const cx = canvas.getContext("2d");
+  cx.clearRect(0,0,canvas.width,canvas.height);
+  cx.font = `600 ${fontPx}px system-ui, -apple-system, "Segoe UI", Arial, sans-serif`;
+  cx.textAlign = "center";
+  cx.textBaseline = "middle";
+  if ("direction" in cx) cx.direction = rtl ? "rtl" : "ltr";
+
+  const bg = cx.createLinearGradient(0,0,canvas.width,canvas.height);
+  bg.addColorStop(0,"rgba(255,255,255,0.12)");
+  bg.addColorStop(1,"rgba(255,215,145,0.08)");
+  cx.fillStyle = bg;
+  roundRect(cx, 0, 0, canvas.width, canvas.height, 24);
+  cx.fill();
+
+  cx.strokeStyle = "rgba(255,235,200,0.28)";
+  cx.lineWidth = 2;
+  roundRect(cx, 1, 1, canvas.width-2, canvas.height-2, 24);
+  cx.stroke();
+
+  let y = paddingY + lineH/2;
+  for (const line of lines){
+    cx.shadowColor = "rgba(0,0,0,0.60)";
+    cx.shadowBlur = 18;
+    cx.fillStyle = "rgba(255,255,255,0.97)";
+    cx.fillText(line, canvas.width/2, y);
+    y += lineH;
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.minFilter = THREE.LinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.generateMipmaps = false;
+
+  const aspect = canvas.width / canvas.height;
+  const physicalH = 0.19 + Math.max(0, lines.length - 1) * 0.05;
+  const physicalW = Math.min(1.08, physicalH * aspect);
+
+  const material = new THREE.MeshBasicMaterial({
+    map: texture,
+    transparent: true,
+    depthWrite: false,
+    opacity: 0
+  });
+
+  const plane = new THREE.Mesh(new THREE.PlaneGeometry(physicalW, physicalH), material);
+  plane.renderOrder = 997;
+  plane.userData.texture = texture;
+  return plane;
+}
+
+function roundRect(ctx, x, y, w, h, r){
+  ctx.beginPath();
+  ctx.moveTo(x+r, y);
+  ctx.lineTo(x+w-r, y);
+  ctx.quadraticCurveTo(x+w, y, x+w, y+r);
+  ctx.lineTo(x+w, y+h-r);
+  ctx.quadraticCurveTo(x+w, y+h, x+w-r, y+h);
+  ctx.lineTo(x+r, y+h);
+  ctx.quadraticCurveTo(x, y+h, x, y+h-r);
+  ctx.lineTo(x, y+r);
+  ctx.quadraticCurveTo(x, y, x+r, y);
+  ctx.closePath();
+}
+
+function buildTimeline(){
+  const list = [];
+  for (let verseIndex=0; verseIndex<3; verseIndex++){
+    for (let langIndex=0; langIndex<HAIKU_LANGUAGES.length; langIndex++){
+      const item = HAIKU_LANGUAGES[langIndex];
+      list.push({
+        time: verseIndex * VERSE_DURATION + langIndex * APPEAR_INTERVAL,
+        verseIndex,
+        langIndex,
+        text: item.verses[verseIndex],
+        rtl: !!item.rtl
+      });
+    }
+  }
+  return list.sort((a,b) => a.time - b.time);
+}
+const HAikuTimeline = buildTimeline();
+
+function initMuralLayout(){
+  muralRoot.clear();
+  triggeredLines.length = 0;
+  nextLineIndex = 0;
+
+  camera.getWorldPosition(tempCameraPos);
+  muralRoot.position.copy(tempCameraPos);
+  muralRoot.rotation.set(0, getCameraYaw() + Math.PI, 0);
+  muralInitialized = true;
+}
+
+function spawnTimelineLine(entry){
+  const slot = ARC_SLOTS.find(s => s.verseIndex === entry.verseIndex && s.langIndex === entry.langIndex);
+  if (!slot) return;
+
+  const plane = makeTextPlane(entry.text, entry.rtl);
+  plane.position.copy(slot.spawn);
+  plane.scale.setScalar(0.86);
+  muralRoot.add(plane);
+
+  triggeredLines.push({
+    mesh: plane,
+    from: slot.spawn.clone(),
+    to: slot.target.clone(),
+    bornAt: video.currentTime,
+    duration: 1.25
+  });
+}
+
+function updateMural(t){
+  if (!muralInitialized) initMuralLayout();
+
+  while (nextLineIndex < HAikuTimeline.length && t >= HAikuTimeline[nextLineIndex].time){
+    spawnTimelineLine(HAikuTimeline[nextLineIndex]);
+    nextLineIndex++;
+  }
+
+  camera.getWorldPosition(tempLookTarget);
+
+  for (const item of triggeredLines){
+    const p = THREE.MathUtils.clamp((t - item.bornAt) / item.duration, 0, 1);
+    const eased = 1 - Math.pow(1 - p, 3);
+    item.mesh.position.lerpVectors(item.from, item.to, eased);
+    const s = 0.86 + 0.14 * eased;
+    item.mesh.scale.setScalar(s);
+    item.mesh.material.opacity = THREE.MathUtils.clamp(p * 1.8, 0, 0.98);
+    item.mesh.lookAt(tempLookTarget);
+  }
+}
+
+// ==================== CONTROLLERS / HÁPTICA ====================
+const grip0 = renderer.xr.getControllerGrip(0);
+const grip1 = renderer.xr.getControllerGrip(1);
+scene.add(grip0);
+scene.add(grip1);
+
+let controllerRightObj = null;
+let controllerLeftObj  = null;
+let rightHaptic = null;
+let leftHaptic = null;
+
+function mapGrips(session){
+  controllerRightObj = null;
+  controllerLeftObj  = null;
+  const pointers = [];
+  for (const src of session.inputSources){
+    if (src.targetRayMode === "tracked-pointer") pointers.push(src);
+  }
+  for (let i=0;i<pointers.length;i++){
+    const src = pointers[i];
+    const obj = (i === 0) ? grip0 : grip1;
+    if (src.handedness === "right") controllerRightObj = obj;
+    if (src.handedness === "left")  controllerLeftObj  = obj;
+  }
+}
+
+function updateHaptics(session){
+  rightHaptic = null;
+  leftHaptic = null;
+  for (const src of session.inputSources){
+    if (!src.gamepad) continue;
+    const acts = src.gamepad.hapticActuators;
+    if (!acts || acts.length === 0) continue;
+    if (src.handedness === "right") rightHaptic = acts[0];
+    if (src.handedness === "left")  leftHaptic  = acts[0];
+  }
+}
+
+function pulseController(actuator){
+  if (!actuator) return false;
+  try{ actuator.pulse(HAPTIC_INTENSITY, HAPTIC_DURATION_MS); return true; }catch{ return false; }
+}
+
+// ==================== MIDI ====================
+let MidiLib = null;
+let rightTimes = [];
+let leftTimes  = [];
+let rightIdx = 0;
+let leftIdx  = 0;
+let lastVideoTimeForLoop = 0;
+let lastPulseRightAt = -999;
+let lastPulseLeftAt  = -999;
+
+async function loadMidiLib(){
+  if (MidiLib) return;
+  MidiLib = await import("https://esm.sh/@tonejs/midi@2.0.28?bundle");
+}
+async function loadMidiTimes(url){
+  await loadMidiLib();
+  const { Midi } = MidiLib;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error("No se pudo cargar " + url);
+  const ab = await res.arrayBuffer();
+  const midi = new Midi(ab);
+  const times = [];
+  for (const track of midi.tracks){
+    for (const n of track.notes) times.push(n.time);
+  }
+  times.sort((a,b)=>a-b);
+  return times;
+}
+function resyncIndex(times, midiTime){
+  let lo = 0, hi = times.length;
+  while (lo < hi){
+    const mid = (lo + hi) >> 1;
+    if (times[mid] <= midiTime) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+// ==================== PARTÍCULAS ====================
+const MAX_PARTICLES = 280;
+const P_SPAWN = 3;
+const P_LIFE = 10;
+const PARTICLE_SPEED = 0.55;
+const TARGET_BIAS_PUSH = 0.045;
+const TARGET_ATTRACT   = 0.20;
+
+const TITLE_PARTICLES_START = 1.0;
+const TITLE_PARTICLES_END   = 12.0;
+const TITLE_PARTICLE_RATE = 16;
+const TITLE_PARTICLE_LIFE = 3.6;
+const TITLE_TO_VIEWER_ATTR_MUL = 2.6;
+const TITLE_TO_VIEWER_PUSH = 0.18;
+
+const COMET_ENABLED = true;
+const INTRO_NO_MIDI_SECONDS = 5.0;
+const COMET_SPRITE_SCALE = 0.14;
+const COMET_TRAIL_RATE = 210;
+const COMET_TRAIL_LIFE = 3.3;
+const COMET_ATTRACT_MUL = 3.8;
+const COMET_TO_VIEWER_PUSH = 0.26;
+
+const positions = new Float32Array(MAX_PARTICLES * 3);
+const colors    = new Float32Array(MAX_PARTICLES * 3);
+const alphas    = new Float32Array(MAX_PARTICLES);
+const alive     = new Float32Array(MAX_PARTICLES);
+const maxLife   = new Float32Array(MAX_PARTICLES);
+const velocity  = new Float32Array(MAX_PARTICLES * 3);
+const attractMul = new Float32Array(MAX_PARTICLES);
+const targetX = new Float32Array(MAX_PARTICLES);
+const targetY = new Float32Array(MAX_PARTICLES);
+const targetZ = new Float32Array(MAX_PARTICLES);
+
+const pGeom = new THREE.BufferGeometry();
+pGeom.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+pGeom.setAttribute("color",    new THREE.BufferAttribute(colors, 3));
+pGeom.setAttribute("aAlpha",   new THREE.BufferAttribute(alphas, 1));
+
+for (let i=0;i<MAX_PARTICLES;i++){
+  alive[i] = 0;
+  maxLife[i] = P_LIFE;
+  attractMul[i] = 1.0;
+  positions[i*3+1] = -999;
+  alphas[i] = 0;
+}
+
+function makeSpriteTexture(){
+  const c = document.createElement("canvas");
+  c.width = 64; c.height = 64;
+  const cx = c.getContext("2d");
+  const g = cx.createRadialGradient(32,32,0,32,32,30);
+  g.addColorStop(0.0,"rgba(255,255,255,1)");
+  g.addColorStop(0.6,"rgba(255,255,255,0.40)");
+  g.addColorStop(1.0,"rgba(255,255,255,0)");
+  cx.fillStyle = g;
+  cx.fillRect(0,0,64,64);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  return tex;
+}
+const spriteTex = makeSpriteTexture();
+
+const isProbablyMobile = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+const POINT_SIZE_XR_HEADSET = 22.0;
+const POINT_SIZE_XR_MOBILE  = 64.0;
+const POINT_SIZE_FLAT_MOBILE = 44.0;
+const POINT_SIZE_FLAT_DESKTOP = 28.0;
+
+function xrLooksLikeHeadset(session){
+  if (!session) return false;
+  for (const src of session.inputSources){
+    if (src?.targetRayMode === "tracked-pointer" && src?.gamepad) return true;
+  }
+  return false;
+}
+const pMat = new THREE.ShaderMaterial({
+  transparent: true,
+  depthWrite: false,
+  depthTest: false,
+  blending: THREE.AdditiveBlending,
+  uniforms: { uMap: { value: spriteTex }, uSize: { value: POINT_SIZE_XR_HEADSET } },
+  vertexShader: `
+    attribute vec3 color;
+    attribute float aAlpha;
+    varying vec3 vColor;
+    varying float vAlpha;
+    uniform float uSize;
+    void main(){
+      vColor = color;
+      vAlpha = aAlpha;
+      vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+      gl_Position = projectionMatrix * mvPosition;
+      float dist = -mvPosition.z;
+      float s = uSize * (1.0 / max(0.18, dist));
+      gl_PointSize = max(3.0, s);
+    }
+  `,
+  fragmentShader: `
+    uniform sampler2D uMap;
+    varying vec3 vColor;
+    varying float vAlpha;
+    void main(){
+      vec4 tex = texture2D(uMap, gl_PointCoord);
+      float a = tex.a * vAlpha;
+      if (a < 0.02) discard;
+      vec3 col = vColor * tex.a;
+      gl_FragColor = vec4(col, a);
+    }
+  `
+});
+const points = new THREE.Points(pGeom, pMat);
+points.frustumCulled = false;
+points.renderOrder = 999;
+scene.add(points);
+
+function applyParticlePointSize(session = null){
+  const presenting = renderer.xr.isPresenting === true;
+  if (!presenting){
+    pMat.uniforms.uSize.value = isProbablyMobile ? POINT_SIZE_FLAT_MOBILE : POINT_SIZE_FLAT_DESKTOP;
+    return;
+  }
+  const headset = xrLooksLikeHeadset(session ?? renderer.xr.getSession?.());
+  pMat.uniforms.uSize.value = headset ? POINT_SIZE_XR_HEADSET : (isProbablyMobile ? POINT_SIZE_XR_MOBILE : POINT_SIZE_XR_HEADSET);
+}
+
+const cometMat = new THREE.SpriteMaterial({
+  map: spriteTex,
+  transparent: true,
+  depthWrite: false,
+  depthTest: false,
+  blending: THREE.AdditiveBlending,
+  opacity: 0.0
+});
+const cometSprite = new THREE.Sprite(cometMat);
+cometSprite.visible = false;
+cometSprite.renderOrder = 1000;
+scene.add(cometSprite);
+
+screen.visible = false;
+frameGroup.visible = false;
+points.visible = false;
+cometSprite.visible = false;
+
+let pCursor = 0;
+const tmpSpawn = new THREE.Vector3();
+const tmpTarget = new THREE.Vector3();
+const tmpDir = new THREE.Vector3();
+const tmpPos = new THREE.Vector3();
+const tmpCamDir = new THREE.Vector3();
+const tmpCamUp = new THREE.Vector3();
+const tmpCamRight = new THREE.Vector3();
+const tmpViewerPos = new THREE.Vector3();
+const tmpViewerEnd = new THREE.Vector3();
+
+let titleAcc = 0;
+let cometTrailAcc = 0;
+let cometInited = false;
+const cometPos = new THREE.Vector3();
+const cometPrev = new THREE.Vector3();
+
+function randomViewerWorldPos(out, zNear, zFar, xMax, yMax){
+  const camPos = camera.getWorldPosition(tmpPos);
+  camera.getWorldDirection(tmpCamDir).normalize();
+  tmpCamUp.set(0,1,0).applyQuaternion(camera.quaternion).normalize();
+  tmpCamRight.copy(tmpCamDir).cross(tmpCamUp).normalize();
+  const z = zNear + Math.random() * (zFar - zNear);
+  const x = (Math.random()*2 - 1) * xMax;
+  const y = (Math.random()*2 - 1) * yMax;
+  out.copy(camPos)
+    .addScaledVector(tmpCamDir, z)
+    .addScaledVector(tmpCamRight, x)
+    .addScaledVector(tmpCamUp, y);
+  return out;
+}
+function randomNearViewerTarget(out){
+  return randomViewerWorldPos(out, 0.18, 0.40, 0.18, 0.10);
+}
+function pickTarget(isRight){ return isRight ? cornerTR : cornerTL; }
+function pickMobileSpawn(isRight){ return isRight ? cornerBR : cornerBL; }
+
+function setParticleColor(i, isRightSide){
+  if (isRightSide){
+    // derecha: dorado
+    colors[i*3+0] = 1.00;
+    colors[i*3+1] = 0.82 + Math.random()*0.08;
+    colors[i*3+2] = 0.34 + Math.random()*0.08;
+  } else {
+    // izquierda: blanco
+    const w = 0.94 + 0.06*Math.random();
+    colors[i*3+0] = w;
+    colors[i*3+1] = w;
+    colors[i*3+2] = 1.0;
+  }
+}
+function setCometTrailColor(i){
+  if ((i & 1) === 0){
+    const w = 0.95 + 0.05*Math.random();
+    colors[i*3+0] = w;
+    colors[i*3+1] = w;
+    colors[i*3+2] = 1.0;
+  } else {
+    colors[i*3+0] = 1.00;
+    colors[i*3+1] = 0.84 + Math.random()*0.08;
+    colors[i*3+2] = 0.40 + Math.random()*0.08;
+  }
+}
+
+function spawnParticlesFrom(worldPos, isRightSide){
+  const t = pickTarget(isRightSide);
+  for (let k=0;k<P_SPAWN;k++){
+    const i = pCursor;
+    pCursor = (pCursor + 1) % MAX_PARTICLES;
+    alive[i] = P_LIFE;
+    maxLife[i] = P_LIFE;
+    attractMul[i] = 1.0;
+
+    const sx = worldPos.x + (Math.random()-0.5)*0.04;
+    const sy = worldPos.y + (Math.random()-0.5)*0.04;
+    const sz = worldPos.z + (Math.random()-0.5)*0.04;
+    positions[i*3+0] = sx;
+    positions[i*3+1] = sy;
+    positions[i*3+2] = sz;
+
+    let vx = (Math.random()-0.5)*0.07;
+    let vy = 0.34 + Math.random()*0.18;
+    let vz = (Math.random()-0.5)*0.07;
+
+    tmpSpawn.set(sx, sy, sz);
+    tmpDir.copy(t).sub(tmpSpawn).normalize();
+    vx += tmpDir.x * TARGET_BIAS_PUSH;
+    vy += tmpDir.y * TARGET_BIAS_PUSH;
+    vz += tmpDir.z * TARGET_BIAS_PUSH;
+
+    velocity[i*3+0] = vx;
+    velocity[i*3+1] = vy;
+    velocity[i*3+2] = vz;
+    targetX[i] = t.x;
+    targetY[i] = t.y;
+    targetZ[i] = t.z;
+
+    setParticleColor(i, isRightSide);
+    alphas[i] = 1.0;
+  }
+  pGeom.attributes.position.needsUpdate = true;
+  pGeom.attributes.color.needsUpdate = true;
+  pGeom.attributes.aAlpha.needsUpdate = true;
+}
+
+function spawnTitleParticlesAt(worldPos){
+  const COUNT = 2;
+  for (let k=0;k<COUNT;k++){
+    const i = pCursor;
+    pCursor = (pCursor + 1) % MAX_PARTICLES;
+    alive[i] = TITLE_PARTICLE_LIFE;
+    maxLife[i] = TITLE_PARTICLE_LIFE;
+    attractMul[i] = TITLE_TO_VIEWER_ATTR_MUL;
+
+    const sx = worldPos.x + (Math.random()-0.5)*0.05;
+    const sy = worldPos.y + (Math.random()-0.5)*0.05;
+    const sz = worldPos.z + (Math.random()-0.5)*0.05;
+    positions[i*3+0] = sx;
+    positions[i*3+1] = sy;
+    positions[i*3+2] = sz;
+
+    randomNearViewerTarget(tmpTarget);
+    targetX[i] = tmpTarget.x;
+    targetY[i] = tmpTarget.y;
+    targetZ[i] = tmpTarget.z;
+
+    let vx = (Math.random()-0.5)*0.030;
+    let vy = (Math.random()-0.5)*0.030;
+    let vz = (Math.random()-0.5)*0.030;
+    tmpDir.copy(tmpTarget).sub(tmpSpawn.set(sx,sy,sz));
+    const d = tmpDir.length();
+    if (d > 0.0001){
+      tmpDir.multiplyScalar(1.0 / d);
+      vx += tmpDir.x * TITLE_TO_VIEWER_PUSH;
+      vy += tmpDir.y * TITLE_TO_VIEWER_PUSH;
+      vz += tmpDir.z * TITLE_TO_VIEWER_PUSH;
+    }
+    velocity[i*3+0] = vx;
+    velocity[i*3+1] = vy;
+    velocity[i*3+2] = vz;
+
+    if ((k & 1) === 0){
+      const w = 0.94 + 0.06*Math.random();
+      colors[i*3+0] = w; colors[i*3+1] = w; colors[i*3+2] = 1.0;
+    } else {
+      colors[i*3+0] = 1.00; colors[i*3+1] = 0.84 + Math.random()*0.08; colors[i*3+2] = 0.40 + Math.random()*0.08;
+    }
+    alphas[i] = 1.0;
+  }
+  pGeom.attributes.position.needsUpdate = true;
+  pGeom.attributes.color.needsUpdate = true;
+  pGeom.attributes.aAlpha.needsUpdate = true;
+}
+
+function updateParticles(dt){
+  for (let i=0;i<MAX_PARTICLES;i++){
+    if (alive[i] <= 0) continue;
+    alive[i] -= dt;
+    const ml = Math.max(0.001, maxLife[i]);
+    const a = Math.max(0, alive[i] / ml);
+    alphas[i] = a * a;
+    if (attractMul[i] > 0.0001){
+      tmpPos.set(positions[i*3+0], positions[i*3+1], positions[i*3+2]);
+      tmpTarget.set(targetX[i], targetY[i], targetZ[i]);
+      tmpDir.copy(tmpTarget).sub(tmpPos);
+      const dist = tmpDir.length();
+      if (dist > 0.001){
+        tmpDir.multiplyScalar(1.0 / dist);
+        const pull = TARGET_ATTRACT * attractMul[i] * dt;
+        velocity[i*3+0] += tmpDir.x * pull;
+        velocity[i*3+1] += tmpDir.y * pull;
+        velocity[i*3+2] += tmpDir.z * pull;
+      }
+    }
+    positions[i*3+0] += velocity[i*3+0] * dt * PARTICLE_SPEED;
+    positions[i*3+1] += velocity[i*3+1] * dt * PARTICLE_SPEED;
+    positions[i*3+2] += velocity[i*3+2] * dt * PARTICLE_SPEED;
+    velocity[i*3+0] *= (1 - dt*1.05);
+    velocity[i*3+1] *= (1 - dt*0.55);
+    velocity[i*3+2] *= (1 - dt*1.05);
+    if (alive[i] <= 0){
+      positions[i*3+1] = -999;
+      alphas[i] = 0;
+    }
+  }
+  pGeom.attributes.position.needsUpdate = true;
+  pGeom.attributes.aAlpha.needsUpdate = true;
+}
+
+function updateTitleParticles(t, dt){
+  if (t < TITLE_PARTICLES_START || t > TITLE_PARTICLES_END) return;
+  titleAcc += dt * TITLE_PARTICLE_RATE;
+  const n = Math.floor(titleAcc);
+  if (n <= 0) return;
+  titleAcc -= n;
+  for (let i=0;i<n;i++){
+    randomViewerWorldPos(tmpViewerPos, 0.75, 1.25, 0.42, 0.22);
+    spawnTitleParticlesAt(tmpViewerPos);
+  }
+}
+
+function viewerEndWorldPos(out){
+  const camPos = camera.getWorldPosition(tmpPos);
+  camera.getWorldDirection(tmpCamDir).normalize();
+  tmpCamUp.set(0,1,0).applyQuaternion(camera.quaternion).normalize();
+  out.copy(camPos)
+    .addScaledVector(tmpCamDir, 0.55)
+    .addScaledVector(tmpCamUp, 0.06);
+  return out;
+}
+
+function spawnCometTrail(worldPos, dt){
+  cometTrailAcc += dt * COMET_TRAIL_RATE;
+  const n = Math.floor(cometTrailAcc);
+  if (n <= 0) return;
+  cometTrailAcc -= n;
+  const cometDir = new THREE.Vector3().copy(worldPos).sub(cometPrev);
+  const len = cometDir.length();
+  if (len > 0.0001) cometDir.multiplyScalar(1 / len);
+  else cometDir.set(0, 1, 0);
+  viewerEndWorldPos(tmpViewerEnd);
+
+  for (let s=0; s<n; s++){
+    const i = pCursor;
+    pCursor = (pCursor + 1) % MAX_PARTICLES;
+    alive[i] = COMET_TRAIL_LIFE;
+    maxLife[i] = COMET_TRAIL_LIFE;
+    attractMul[i] = COMET_ATTRACT_MUL;
+
+    const sx = worldPos.x + (Math.random()-0.5)*0.024;
+    const sy = worldPos.y + (Math.random()-0.5)*0.024;
+    const sz = worldPos.z + (Math.random()-0.5)*0.024;
+    positions[i*3+0] = sx;
+    positions[i*3+1] = sy;
+    positions[i*3+2] = sz;
+
+    let vx = -cometDir.x * (0.55 + Math.random()*0.70) + (Math.random()-0.5)*0.06;
+    let vy = -cometDir.y * (0.55 + Math.random()*0.70) + (0.10 + Math.random()*0.22);
+    let vz = -cometDir.z * (0.55 + Math.random()*0.70) + (Math.random()-0.5)*0.06;
+    tmpDir.copy(tmpViewerEnd).sub(tmpSpawn.set(sx,sy,sz));
+    const d2 = tmpDir.length();
+    if (d2 > 0.0001){
+      tmpDir.multiplyScalar(1 / d2);
+      vx += tmpDir.x * COMET_TO_VIEWER_PUSH;
+      vy += tmpDir.y * COMET_TO_VIEWER_PUSH;
+      vz += tmpDir.z * COMET_TO_VIEWER_PUSH;
+    }
+    velocity[i*3+0] = vx;
+    velocity[i*3+1] = vy;
+    velocity[i*3+2] = vz;
+    targetX[i] = tmpViewerEnd.x;
+    targetY[i] = tmpViewerEnd.y;
+    targetZ[i] = tmpViewerEnd.z;
+    setCometTrailColor(i);
+    alphas[i] = 1.0;
+  }
+  pGeom.attributes.position.needsUpdate = true;
+  pGeom.attributes.color.needsUpdate = true;
+  pGeom.attributes.aAlpha.needsUpdate = true;
+}
+
+function updateCometIntro(t, dt){
+  if (!COMET_ENABLED) return;
+  if (t >= INTRO_NO_MIDI_SECONDS){
+    cometSprite.visible = false;
+    cometMat.opacity = 0.0;
+    cometInited = false;
+    return;
+  }
+
+  cometSprite.visible = true;
+  const mix = 0.5 + 0.5*Math.sin(t * 5.0);
+  cometMat.color.setRGB(1.0, 0.84 + 0.10*(1-mix), 0.55 + 0.45*mix);
+  const p = Math.max(0, Math.min(1, t / INTRO_NO_MIDI_SECONDS));
+  const fadeIn  = p < 0.10 ? p / 0.10 : 1;
+  const fadeOut = p > 0.92 ? 1 - ((p - 0.92) / 0.08) : 1;
+  cometMat.opacity = 0.95 * Math.max(0, Math.min(1, fadeIn * fadeOut));
+
+  const camPos = camera.getWorldPosition(tmpPos);
+  camera.getWorldDirection(tmpCamDir).normalize();
+  tmpCamUp.set(0,1,0).applyQuaternion(camera.quaternion).normalize();
+  tmpCamRight.copy(tmpCamDir).cross(tmpCamUp).normalize();
+
+  const z = 0.6 + p * 0.6;
+  const x = Math.sin(p * 10.0) * 0.30;
+  const y = Math.sin(p * 6.0) * 0.15;
+  cometPos.copy(camPos)
+    .addScaledVector(tmpCamDir, z)
+    .addScaledVector(tmpCamRight, x)
+    .addScaledVector(tmpCamUp, y);
+
+  cometSprite.position.copy(cometPos);
+  const pulse = 0.80 + 0.20*Math.sin(t * 6.8);
+  cometSprite.scale.setScalar(COMET_SPRITE_SCALE * pulse);
+
+  if (!cometInited){
+    cometPrev.copy(cometPos);
+    cometInited = true;
+  }
+  spawnCometTrail(cometPos, dt);
+  cometPrev.copy(cometPos);
+}
+
+// ==================== VIBRACIÓN MÓVIL ====================
+let lastMobileVibeAt = -999;
+let mobileVibeTimer = null;
+let mobileVibePending = 0;
+function doMobileVibrateNow(){
+  if (!("vibrate" in navigator)) return;
+  lastMobileVibeAt = performance.now() / 1000;
+  navigator.vibrate(MOBILE_VIBRATION_MS);
+}
+function requestMobileVibrate(){
+  if (!("vibrate" in navigator)) return;
+  mobileVibePending++;
+  const now = performance.now() / 1000;
+  const nextAllowed = lastMobileVibeAt + MOBILE_MIN_GAP;
+  if (now >= nextAllowed){
+    mobileVibePending = Math.max(0, mobileVibePending - 1);
+    doMobileVibrateNow();
+    return;
+  }
+  if (mobileVibeTimer) return;
+  const waitMs = Math.max(0, (nextAllowed - now) * 1000);
+  mobileVibeTimer = setTimeout(() => {
+    mobileVibeTimer = null;
+    if (mobileVibePending > 0){
+      mobileVibePending = 0;
+      doMobileVibrateNow();
+    }
+  }, waitMs);
+}
+
+// ==================== HÁPTICA + MIDI ====================
+function tickHand(times, which, videoTime, midiTime){
+  if (times.length === 0) return;
+  if (which === "R"){
+    while (rightIdx < times.length){
+      const nt = times[rightIdx];
+      if (nt - midiTime <= HAPTIC_WINDOW){
+        if (videoTime - lastPulseRightAt > MIN_PULSE_GAP){
+          const ok = pulseController(rightHaptic);
+          if (!ok) requestMobileVibrate();
+          lastPulseRightAt = videoTime;
+
+          if (controllerRightObj){
+            controllerRightObj.getWorldPosition(tmpSpawn);
+            spawnParticlesFrom(tmpSpawn, true);
+          } else {
+            spawnParticlesFrom(pickMobileSpawn(true), true);
+          }
+          spawnParticlesFrom(pickMobileSpawn(true), true);
+        }
+        rightIdx++;
+        continue;
+      }
+      break;
+    }
+  } else {
+    while (leftIdx < times.length){
+      const nt = times[leftIdx];
+      if (nt - midiTime <= HAPTIC_WINDOW){
+        if (videoTime - lastPulseLeftAt > MIN_PULSE_GAP){
+          const ok = pulseController(leftHaptic);
+          if (!ok) requestMobileVibrate();
+          lastPulseLeftAt = videoTime;
+          frameEnergy = Math.min(1.0, frameEnergy + 0.16);
+
+          if (controllerLeftObj){
+            controllerLeftObj.getWorldPosition(tmpSpawn);
+            spawnParticlesFrom(tmpSpawn, false);
+          } else {
+            spawnParticlesFrom(pickMobileSpawn(false), false);
+          }
+          spawnParticlesFrom(pickMobileSpawn(false), false);
+        }
+        leftIdx++;
+        continue;
+      }
+      break;
+    }
+  }
+}
+
+function tickHaptics(videoTime){
+  if (rightTimes.length === 0 && leftTimes.length === 0) return;
+  if (videoTime + 0.05 < lastVideoTimeForLoop){
+    const mr = Math.max(0, videoTime - MIDI_OFFSET_RIGHT);
+    const ml = Math.max(0, videoTime - MIDI_OFFSET_LEFT);
+    rightIdx = resyncIndex(rightTimes, mr);
+    leftIdx  = resyncIndex(leftTimes,  ml);
+  }
+  lastVideoTimeForLoop = videoTime;
+  const midiTimeR = videoTime - MIDI_OFFSET_RIGHT;
+  const midiTimeL = videoTime - MIDI_OFFSET_LEFT;
+  if (midiTimeR >= 0) tickHand(rightTimes, "R", videoTime, midiTimeR);
+  if (midiTimeL >= 0) tickHand(leftTimes,  "L", videoTime, midiTimeL);
+}
+
+// ==================== RESET ====================
+function resetMidiHapticsState(){
+  rightIdx = 0;
+  leftIdx  = 0;
+  lastVideoTimeForLoop = 0;
+  lastPulseRightAt = -999;
+  lastPulseLeftAt  = -999;
+  lastMobileVibeAt = -999;
+  if (rightTimes.length || leftTimes.length){
+    const mr = Math.max(0, video.currentTime - MIDI_OFFSET_RIGHT);
+    const ml = Math.max(0, video.currentTime - MIDI_OFFSET_LEFT);
+    if (rightTimes.length) rightIdx = resyncIndex(rightTimes, mr);
+    if (leftTimes.length)  leftIdx  = resyncIndex(leftTimes,  ml);
+  }
+}
+function resetParticlesState(){
+  pCursor = 0;
+  titleAcc = 0;
+  cometTrailAcc = 0;
+  cometInited = false;
+  for (let i=0;i<MAX_PARTICLES;i++){
+    alive[i] = 0;
+    alphas[i] = 0;
+    positions[i*3+1] = -999;
+  }
+  pGeom.attributes.position.needsUpdate = true;
+  pGeom.attributes.aAlpha.needsUpdate   = true;
+}
+function resetMuralState(){
+  for (const child of [...muralRoot.children]){
+    if (child.material?.map) child.material.map.dispose?.();
+    child.geometry?.dispose?.();
+    child.material?.dispose?.();
+    muralRoot.remove(child);
+  }
+  triggeredLines.length = 0;
+  nextLineIndex = 0;
+  muralInitialized = false;
+}
+function resetExperienceState(){
+  try{
+    video.pause();
+    if (video.ended || video.currentTime > 0.001) video.currentTime = 0;
+  }catch{}
+  prevVideoT = 0;
+  resetMidiHapticsState();
+  resetParticlesState();
+  resetMuralState();
+}
+
+// ==================== RENDER LOOP ====================
+let prevVideoT = 0;
+renderer.setAnimationLoop(() => {
+  if (video.readyState >= 2) videoTex.needsUpdate = true;
+  scene.updateMatrixWorld(true);
+  updateVideoCornersWorld();
+
+  const t = video.currentTime;
+  const dt = Math.max(0, t - prevVideoT);
+  prevVideoT = t;
+
+  updateMural(t);
+  updateTitleParticles(t, dt);
+  tickHaptics(t);
+  updateCometIntro(t, dt);
+
+  frameEnergy *= Math.exp(-dt * 3.2);
+  framePhase += dt * (0.18 + frameEnergy * 0.25);
+  drawGradient(framePhase, frameEnergy);
+  frameMat.opacity = 0.78 + frameEnergy * 0.14;
+
+  updateParticles(dt);
+  renderer.render(scene, camera);
+});
+
+// ==================== BOTONES ====================
+const btnStart = document.getElementById("startExperience");
+let NEEDS_RELOAD_AFTER_END = false;
+
+async function enter(mode){
+  const s = await navigator.xr.requestSession(mode,{
+    optionalFeatures:["local-floor","bounded-floor","hand-tracking"]
+  });
+  renderer.xr.setSession(s);
+  applyParticlePointSize(s);
+  mapGrips(s);
+  updateHaptics(s);
+
+  s.addEventListener("inputsourceschange", () => {
+    mapGrips(s);
+    updateHaptics(s);
+    applyParticlePointSize(s);
+  });
+
+  s.addEventListener("end", () => {
+    overlay.style.display = "grid";
+    NEEDS_RELOAD_AFTER_END = true;
+    applyParticlePointSize(null);
+    resetExperienceState();
+  });
+
+  overlay.style.display = "none";
+}
+
+btnStart.onclick = async () => {
+  if (NEEDS_RELOAD_AFTER_END){
+    NEEDS_RELOAD_AFTER_END = false;
+    resetExperienceState();
+  }
+
+  try{
+    drawGradient(0, 0);
+    applyParticlePointSize(null);
+
+    video.muted = false;
+    video.volume = 1.0;
+    await video.play();
+
+    screen.visible = true;
+    frameGroup.visible = true;
+    points.visible = true;
+
+    try{
+      rightTimes = await loadMidiTimes(MIDI_RIGHT_URL);
+      leftTimes  = await loadMidiTimes(MIDI_LEFT_URL);
+      const mr = Math.max(0, video.currentTime - MIDI_OFFSET_RIGHT);
+      const ml = Math.max(0, video.currentTime - MIDI_OFFSET_LEFT);
+      rightIdx = resyncIndex(rightTimes, mr);
+      leftIdx  = resyncIndex(leftTimes,  ml);
+    }catch(e){
+      log("⚠️ MIDI/háptica no disponibles: " + (e?.message || e));
+    }
+
+    try{
+      const ok = await navigator.xr.isSessionSupported("immersive-ar");
+      if (ok) await enter("immersive-ar");
+      else overlay.style.display = "none";
+    }catch(e){
+      log("AR error: " + e.message);
+      overlay.style.display = "none";
+    }
+  }catch(e){
+    log("❌ No se pudo iniciar: " + (e?.message || e));
+  }
+};
+
+window.addEventListener("resize", () => {
+  camera.aspect = innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  applyParticlePointSize(renderer.xr.getSession?.() ?? null);
+});
+
+log("✅ App cargada.");
+</script>
+</body>
+</html>
