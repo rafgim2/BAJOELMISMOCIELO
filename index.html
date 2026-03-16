@@ -37,7 +37,7 @@
     <button id="startExperience">🌟 Iniciar experiencia</button>
     <div class="small" id="log"></div>
     <div style="margin-top:18px; text-align:right; font-size:14px; opacity:.75;">
-      <a href="https://www.youtube.com/@rafgim" target="_blank" style="color:#b7ffcf; text-decoration:none;">© By Rafael Gimeno</a>
+      <a href="https://www.youtube.com/@rafgim" target="_blank" style="color:#c7f7a9; text-decoration:none;">© By Rafael Gimeno</a>
     </div>
   </div>
 </div>
@@ -214,9 +214,9 @@ function drawGradient(phase, energy){
   const wob = 0.08 * Math.sin(phase * 1.12);
   const a = 0.88 + energy * 0.08;
   const grd = gctx.createLinearGradient(0, 256, 512, 256);
-  grd.addColorStop(0.00, `rgba(255,255,255,${a})`);
-  grd.addColorStop(0.28 + wob*0.3, `rgba(228,255,238,${a})`);
-  grd.addColorStop(0.56, `rgba(170,245,195,${a})`);
+  grd.addColorStop(0.00, `rgba(255,214,102,${a})`);
+  grd.addColorStop(0.28 + wob*0.3, `rgba(235,194,92,${a})`);
+  grd.addColorStop(0.56, `rgba(196,220,112,${a})`);
   grd.addColorStop(0.78 - wob*0.3, `rgba(92,214,132,${a})`);
   grd.addColorStop(1.00, `rgba(38,156,88,${a})`);
   gctx.fillStyle = grd;
@@ -225,7 +225,7 @@ function drawGradient(phase, energy){
   const cx = 256 + Math.cos(phase*0.9) * 40;
   const cy = 256 + Math.sin(phase*0.9) * 40;
   const rg = gctx.createRadialGradient(cx, cy, 0, cx, cy, 220);
-  rg.addColorStop(0.0, `rgba(255,255,255, ${0.10 + energy*0.10})`);
+  rg.addColorStop(0.0, `rgba(255,214,102, ${0.12 + energy*0.10})`);
   rg.addColorStop(1.0, "rgba(0,0,0,0)");
   gctx.fillStyle = rg;
   gctx.fillRect(0,0,512,512);
@@ -280,8 +280,8 @@ function buildScreenSideSlots(){
       const i = isLeft ? langIndex : langIndex - 7;
       const x = isLeft ? leftX : rightX;
       const y = baseY + (isLeft ? leftOffsets[i] : rightOffsets[i]);
-      const spawnX = isLeft ? -0.16 : 0.16;
-      const spawnY = baseY + (isLeft ? 0.03 : -0.03);
+      const spawnX = 0.00;
+      const spawnY = 0.00;
       return {
         verseIndex,
         langIndex,
@@ -754,19 +754,17 @@ function setParticleColor(i, isRightSide){
     colors[i*3+1] = 0.88 + Math.random()*0.10;
     colors[i*3+2] = 0.56 + Math.random()*0.08;
   } else {
-    // izquierda: blanco
-    const w = 0.94 + 0.06*Math.random();
-    colors[i*3+0] = w;
-    colors[i*3+1] = w;
-    colors[i*3+2] = 1.0;
+    // izquierda: dorado
+    colors[i*3+0] = 0.96 + Math.random()*0.04;
+    colors[i*3+1] = 0.78 + Math.random()*0.08;
+    colors[i*3+2] = 0.30 + Math.random()*0.06;
   }
 }
 function setCometTrailColor(i){
   if ((i & 1) === 0){
-    const w = 0.95 + 0.05*Math.random();
-    colors[i*3+0] = w;
-    colors[i*3+1] = w;
-    colors[i*3+2] = 1.0;
+    colors[i*3+0] = 0.96 + Math.random()*0.04;
+    colors[i*3+1] = 0.78 + Math.random()*0.08;
+    colors[i*3+2] = 0.30 + Math.random()*0.06;
   } else {
     colors[i*3+0] = 0.50 + Math.random()*0.06;
     colors[i*3+1] = 0.90 + Math.random()*0.08;
@@ -852,10 +850,13 @@ function spawnTitleParticlesAt(worldPos){
     velocity[i*3+2] = vz;
 
     if ((k & 1) === 0){
-      const w = 0.94 + 0.06*Math.random();
-      colors[i*3+0] = w; colors[i*3+1] = w; colors[i*3+2] = 1.0;
+      colors[i*3+0] = 0.96 + Math.random()*0.04;
+      colors[i*3+1] = 0.78 + Math.random()*0.08;
+      colors[i*3+2] = 0.30 + Math.random()*0.06;
     } else {
-      colors[i*3+0] = 1.00; colors[i*3+1] = 0.84 + Math.random()*0.08; colors[i*3+2] = 0.40 + Math.random()*0.08;
+      colors[i*3+0] = 0.50 + Math.random()*0.06;
+      colors[i*3+1] = 0.90 + Math.random()*0.08;
+      colors[i*3+2] = 0.58 + Math.random()*0.06;
     }
     alphas[i] = 1.0;
   }
@@ -982,7 +983,7 @@ function updateCometIntro(t, dt){
 
   cometSprite.visible = true;
   const mix = 0.5 + 0.5*Math.sin(t * 5.0);
-  cometMat.color.setRGB(0.58 + 0.22*mix, 0.90 + 0.08*(1-mix), 0.62 + 0.20*mix);
+  if (mix < 0.5) { cometMat.color.setRGB(0.98, 0.80 + 0.06*mix, 0.30 + 0.06*mix); } else { cometMat.color.setRGB(0.50 + 0.08*(mix-0.5), 0.90 + 0.06*(1-mix), 0.58 + 0.08*(mix-0.5)); }
   const p = Math.max(0, Math.min(1, t / INTRO_NO_MIDI_SECONDS));
   const fadeIn  = p < 0.10 ? p / 0.10 : 1;
   const fadeOut = p > 0.92 ? 1 - ((p - 0.92) / 0.08) : 1;
