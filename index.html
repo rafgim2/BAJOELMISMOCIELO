@@ -31,7 +31,7 @@
     <img src="./DREAMSAR.png" alt="Dreams AR" style="width:72%;max-width:420px;border-radius:18px;margin:0 auto 18px auto;display:block;">
     <div style="font-size:22px;margin-bottom:8px;">Haiku de paz en 15 idiomas</div>
     <div style="opacity:.88;line-height:1.5;margin-bottom:18px;">
-      Los versos se desplegarán a tu alrededor en un mural frontal de 180°,
+      Los versos se desplegarán a tu alrededor en un mural frontal junto a la pantalla,
       sin tapar la pantalla.
     </div>
     <button id="startExperience">🌟 Iniciar experiencia</button>
@@ -265,33 +265,32 @@ const tempRight = new THREE.Vector3();
 const tempUp = new THREE.Vector3();
 let worldSlots = [];
 
-function buildFrontSlots(){
-  const ys = [0.82, 0.18, -0.46]; // verso 1 arriba, 2 centro, 3 abajo
-  const yJitter = [0.11, -0.04, 0.08, -0.09, 0.03, -0.12, 0.06, -0.05, 0.10, -0.08, 0.04, -0.11, 0.07, -0.03, 0.09];
-  const leftX  = [-1.82, -1.66, -1.49, -1.32, -1.15, -0.99, -0.84];
-  const rightX = [ 0.84,  0.99,  1.15,  1.32,  1.49,  1.66,  1.82,  1.98];
-  const leftZ  = [-1.84, -1.73, -1.63, -1.54, -1.47, -1.41, -1.36];
-  const rightZ = [-1.36, -1.41, -1.47, -1.54, -1.63, -1.73, -1.84, -1.96];
+function buildScreenSideSlots(){
+  const rowsY = [0.56, 0.02, -0.52]; // verso 1 arriba, 2 medio, 3 abajo
+  const yJitter = [0.10, -0.03, 0.07, -0.08, 0.02, -0.10, 0.05, -0.04, 0.09, -0.07, 0.03, -0.09, 0.06, -0.02, 0.08];
+  const leftCols  = [-1.42, -1.29, -1.17, -1.06, -0.96, -0.87, -0.79];
+  const rightCols = [ 0.79,  0.87,  0.96,  1.06,  1.17,  1.29,  1.42,  1.56];
+  const sideBend  = [0.07, 0.05, 0.04, 0.025, 0.01, 0.0, -0.005, -0.005];
 
-  return ys.flatMap((baseY, verseIndex) => {
+  return rowsY.flatMap((baseY, verseIndex) => {
     return Array.from({ length: HAIKU_LANGUAGES.length }, (_, langIndex) => {
       const isLeft = langIndex < 7;
       const i = isLeft ? langIndex : langIndex - 7;
-      const x = isLeft ? leftX[i] : rightX[i];
-      const zBase = isLeft ? leftZ[i] : rightZ[i];
-      const z = zBase + langIndex * 0.018; // los que llegan después quedan un poco más cerca del espectador
-      const y = baseY + yJitter[langIndex] + (isLeft ? -0.01 * i : 0.01 * i);
+      const x = isLeft ? leftCols[i] : rightCols[i];
+      const zCurve = isLeft ? sideBend[i] : sideBend[i];
+      const towardViewer = 0.12 + langIndex * 0.022; // los nuevos quedan ligeramente más delante
+      const y = baseY + yJitter[langIndex] + (isLeft ? -0.010 * i : 0.010 * i);
       const spawnX = isLeft ? -0.52 : 0.52;
       return {
         verseIndex,
         langIndex,
-        target: new THREE.Vector3(x, y, z),
-        spawn: new THREE.Vector3(spawnX, baseY + yJitter[langIndex] * 0.35, -1.04)
+        targetLocal: new THREE.Vector3(x, y, zCurve + towardViewer),
+        spawnLocal: new THREE.Vector3(spawnX, baseY + yJitter[langIndex] * 0.30, 0.26)
       };
     });
   });
 }
-const ARC_SLOTS = buildFrontSlots();
+const ARC_SLOTS = buildScreenSideSlots();
 
 function wrapTextByWidth(ctx, text, maxWidth){
   if (!text.includes(" ")) return [text];
@@ -409,27 +408,23 @@ function buildTimeline(){
 }
 const HAikuTimeline = buildTimeline();
 
+function screenLocalToWorld(x, y, z){
+  const v = new THREE.Vector3(x, y, z);
+  return screen.localToWorld(v);
+}
+
 function initMuralLayout(){
   muralRoot.clear();
   triggeredLines.length = 0;
   nextLineIndex = 0;
-
-  camera.getWorldPosition(tempCameraPos);
-  camera.getWorldDirection(tempForward).normalize();
-  tempUp.set(0,1,0).applyQuaternion(camera.quaternion).normalize();
-  tempRight.crossVectors(tempForward, tempUp).normalize().negate();
+  screen.updateMatrixWorld(true);
+  updateVideoCornersWorld();
 
   worldSlots = ARC_SLOTS.map(slot => ({
     verseIndex: slot.verseIndex,
     langIndex: slot.langIndex,
-    spawn: tempCameraPos.clone()
-      .addScaledVector(tempForward, 1.10)
-      .addScaledVector(tempRight, slot.spawn.x)
-      .addScaledVector(tempUp, slot.spawn.y - 0.10),
-    target: tempCameraPos.clone()
-      .addScaledVector(tempForward, Math.abs(slot.target.z))
-      .addScaledVector(tempRight, slot.target.x)
-      .addScaledVector(tempUp, slot.target.y)
+    spawn: screenLocalToWorld(slot.spawnLocal.x, slot.spawnLocal.y, slot.spawnLocal.z),
+    target: screenLocalToWorld(slot.targetLocal.x, slot.targetLocal.y, slot.targetLocal.z)
   }));
 
   muralInitialized = true;
