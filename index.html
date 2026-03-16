@@ -2,95 +2,70 @@
 <html lang="es">
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>XR AR Video + MIDI + Marco + Partículas + Cometa Intro (rastro atraído al espectador)</title>
-
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<title>DreamsAR — Haiku de paz</title>
 <style>
-  html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:system-ui,Arial}
+  html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif}
   #overlay{
     position:fixed;inset:0;display:grid;place-items:center;
-    background:rgba(0,0,0,.85);color:#fff;z-index:10;text-align:center;padding:24px;
+    background:rgba(0,0,0,.86);color:#fff;z-index:20;text-align:center;padding:24px;
   }
   .card{
-    background:rgba(255,255,255,.08);
-    padding:24px;
-    border-radius:22px;
-    max-width:700px;
-    width:90%;
-
-    border:2px solid rgba(190, 150, 255, 0.85);
-box-shadow:
-  0 0 18px rgba(160, 90, 255, 0.45),
-  inset 0 0 12px rgba(230, 210, 255, 0.25);
-}
-  button{
-    padding:14px 18px;border-radius:14px;
-    border:1px solid rgba(255,255,255,.2);
-    background:rgba(255,255,255,.12);
-    color:#fff;cursor:pointer;margin:6px;
+    background:rgba(255,255,255,.07);
+    padding:24px;border-radius:22px;max-width:760px;width:92%;
+    border:2px solid rgba(255,220,150,.75);
+    box-shadow:0 0 20px rgba(255,215,120,.20), inset 0 0 12px rgba(255,245,220,.10);
+    backdrop-filter: blur(6px);
   }
-  .small{opacity:.75;font-size:14px;margin-top:10px;text-align:left;white-space:pre-wrap}
+  button{
+    padding:14px 18px;border-radius:14px;border:1px solid rgba(255,255,255,.18);
+    background:rgba(255,255,255,.12);color:#fff;cursor:pointer;margin:6px;font-size:16px;
+  }
+  .small{opacity:.82;font-size:14px;line-height:1.45;margin-top:12px;white-space:pre-wrap}
   #log{display:none !important;}
 </style>
 </head>
-
 <body>
 <div id="overlay">
   <div class="card">
-        <img src="./DREAMSAR.png" alt="Dreams AR" style="width:70%; border-radius:18px; margin:0 auto 20px auto; display:block;">
-    <p style="margin:0 0 20px 0;opacity:.9;font-size:18px;">
-      
-    </p>
+    <img src="./DREAMSAR.png" alt="Dreams AR" style="width:72%;max-width:420px;border-radius:18px;margin:0 auto 18px auto;display:block;">
+    <div style="font-size:22px;margin-bottom:8px;">Haiku de paz en 15 idiomas</div>
+    <div style="opacity:.88;line-height:1.5;margin-bottom:18px;">
+      Los versos se desplegarán a tu alrededor en un mural frontal de 180°,
+      sin tapar la pantalla.
+    </div>
     <button id="startExperience">🌟 Iniciar experiencia</button>
     <div class="small" id="log"></div>
-      <div style="margin-top:18px; text-align:right; font-size:14px; opacity:.75;">
-      <a href="https://www.youtube.com/@rafgim" target="_blank" style="color:#d9c8ff; text-decoration:none;">
-        © By Rafael Gimeno
-      </a>
+    <div style="margin-top:18px; text-align:right; font-size:14px; opacity:.75;">
+      <a href="https://www.youtube.com/@rafgim" target="_blank" style="color:#f6deb0; text-decoration:none;">© By Rafael Gimeno</a>
     </div>
-
-</div>
+  </div>
 </div>
 
 <script type="module">
 import * as THREE from "https://unpkg.com/three@0.160.0/build/three.module.js";
-import { VIDEO_URL, CUES } from "./cues_haiku_front.js";
+import { VIDEO_URL, HAIKU_LANGUAGES } from "./cues_haiku.js";
 
 const overlay = document.getElementById("overlay");
 const logEl = document.getElementById("log");
 const log = (m) => { logEl.textContent += (logEl.textContent ? "\n" : "") + m; };
 
-// ==================== CONFIG MIDI/HÁPTICA ====================
+// ==================== CONFIG GENERAL ====================
+const TOTAL_DURATION = 120.0;
+const VERSE_DURATION = 40.0;
+const APPEAR_INTERVAL = VERSE_DURATION / HAIKU_LANGUAGES.length;
+
 const MIDI_RIGHT_URL = "./dream14iz.mid";
 const MIDI_LEFT_URL  = "./dream147.mid";
-
 const MIDI_OFFSET_RIGHT = 3.4;
 const MIDI_OFFSET_LEFT  = 3.4;
 
 const HAPTIC_INTENSITY = 0.35;
 const HAPTIC_DURATION_MS = 18;
-
 const HAPTIC_WINDOW = 0.020;
 const MIN_PULSE_GAP = 0.010;
-
 const MOBILE_VIBRATION_MS = 22;
 const MOBILE_MIN_GAP = 0.055;
-
-// ==================== FUENTE PRISTINA (no bloqueante) ====================
-let FONT_READY = false;
-function loadPristinaFontNonBlocking(){
-  try{
-    const f = new FontFace("PristinaAR","url(./PRISTINA.TTF)");
-    f.load().then(() => {
-      document.fonts.add(f);
-      FONT_READY = true;
-      log("✅ Fuente PRISTINA cargada");
-    }).catch(() => log("⚠️ PRISTINA.TTF no cargó (fallback)"));
-  }catch{
-    log("⚠️ FontFace no disponible (fallback)");
-  }
-}
-const fontName = () => FONT_READY ? "PristinaAR" : "serif";
 
 // ==================== THREE / XR ====================
 const renderer = new THREE.WebGLRenderer({ antialias:true, alpha:true, premultipliedAlpha:true });
@@ -105,20 +80,19 @@ scene.background = null;
 const camera = new THREE.PerspectiveCamera(60, innerWidth/innerHeight, 0.1, 50);
 camera.position.set(0, 1.6, 2);
 
-scene.add(new THREE.HemisphereLight(0xffffff, 0x222222, 1.2));
+scene.add(new THREE.HemisphereLight(0xffffff, 0x222222, 1.25));
 
 // ==================== VIDEO + AUDIO ====================
 const video = document.createElement("video");
 video.src = VIDEO_URL;
 video.crossOrigin = "anonymous";
-video.loop = false; // ✅ NO LOOP
+video.loop = false;
 video.preload = "auto";
 video.playsInline = true;
 video.setAttribute("playsinline","");
 video.setAttribute("webkit-playsinline","");
 video.muted = false;
 video.volume = 1.0;
-
 video.style.position = "fixed";
 video.style.left = "-9999px";
 video.style.top = "-9999px";
@@ -127,81 +101,66 @@ document.body.appendChild(video);
 
 video.addEventListener("error", () => {
   const e = video.error;
-  log("❌ Error video: " + (e ? (e.code + " " + e.message) : "desconocido"));
+  log("❌ Error vídeo: " + (e ? (e.code + " " + e.message) : "desconocido"));
 });
 
 const videoTex = new THREE.VideoTexture(video);
 videoTex.colorSpace = THREE.SRGBColorSpace;
 
-// ✅ Al terminar: salir de AR/VR automáticamente
 video.addEventListener("ended", async () => {
   log("⏹ Vídeo finalizado → saliendo de la experiencia");
-
   const s = renderer.xr.getSession?.();
-  if (s){
-    try{ await s.end(); }catch{}
-  }
-
+  if (s){ try{ await s.end(); }catch{} }
   overlay.style.display = "grid";
-  // ✅ Permite reiniciar SIN recargar:
-  NEEDS_RELOAD_AFTER_END = true; // (mantengo el nombre para no romper nada existente)
+  NEEDS_RELOAD_AFTER_END = true;
   resetExperienceState();
 });
 
-// ===== Máscara redondeada para recortar el vídeo =====
-function makeRoundedAlphaMask(size = 512, r = 70){
+// ==================== VÍDEO + MARCO ====================
+function makeRoundedAlphaMask(size = 512, r = 32){
   const c = document.createElement("canvas");
   c.width = size; c.height = size;
   const ctx = c.getContext("2d");
-
   ctx.clearRect(0,0,size,size);
   ctx.fillStyle = "black";
   ctx.fillRect(0,0,size,size);
-
   const x = 0, y = 0, w = size, h = size;
-  const rad = r;
-
   ctx.fillStyle = "white";
   ctx.beginPath();
-  ctx.moveTo(x+rad, y);
-  ctx.lineTo(x+w-rad, y);
-  ctx.quadraticCurveTo(x+w, y, x+w, y+rad);
-  ctx.lineTo(x+w, y+h-rad);
-  ctx.quadraticCurveTo(x+w, y+h, x+w-rad, y+h);
-  ctx.lineTo(x+rad, y+h);
-  ctx.quadraticCurveTo(x, y+h, x, y+h-rad);
-  ctx.lineTo(x, y+rad);
-  ctx.quadraticCurveTo(x, y, x+rad, y);
+  ctx.moveTo(x+r, y);
+  ctx.lineTo(x+w-r, y);
+  ctx.quadraticCurveTo(x+w, y, x+w, y+r);
+  ctx.lineTo(x+w, y+h-r);
+  ctx.quadraticCurveTo(x+w, y+h, x+w-r, y+h);
+  ctx.lineTo(x+r, y+h);
+  ctx.quadraticCurveTo(x, y+h, x, y+h-r);
+  ctx.lineTo(x, y+r);
+  ctx.quadraticCurveTo(x, y, x+r, y);
   ctx.closePath();
   ctx.fill();
-
   const tex = new THREE.CanvasTexture(c);
   tex.minFilter = THREE.LinearFilter;
   tex.magFilter = THREE.LinearFilter;
   tex.generateMipmaps = false;
   return tex;
 }
-const videoMaskTex = makeRoundedAlphaMask(512, 30);
 
-// ==================== PANTALLA ====================
 const screenW = 1.6;
 const screenH = 0.9;
-
-const screenMat = new THREE.MeshBasicMaterial({
-  map: videoTex,
-  alphaMap: videoMaskTex,
-  transparent: true,
-  alphaTest: 0.02,
-});
+const videoMaskTex = makeRoundedAlphaMask(512, 30);
 
 const screen = new THREE.Mesh(
   new THREE.PlaneGeometry(screenW, screenH),
-  screenMat
+  new THREE.MeshBasicMaterial({
+    map: videoTex,
+    alphaMap: videoMaskTex,
+    transparent: true,
+    alphaTest: 0.02,
+  })
 );
 screen.position.set(0, 1.55, -1.55);
 scene.add(screen);
 
-// ==================== ESQUINAS DEL VÍDEO (WORLD) ====================
 const cornerTL = new THREE.Vector3();
 const cornerTR = new THREE.Vector3();
 const cornerBL = new THREE.Vector3();
@@ -215,61 +174,7 @@ function updateVideoCornersWorld(){
   cornerBR.set( screenW/2, -screenH/2, 0.0001); screen.localToWorld(cornerBR);
 }
 scene.updateMatrixWorld(true);
-  updateVideoCornersWorld();
-
-// ==================== MARCO REDONDEADO GRADIENTE ====================
-const frameGroup = new THREE.Group();
-frameGroup.position.copy(screen.position);
-frameGroup.rotation.copy(screen.rotation);
-scene.add(frameGroup);
-
-const margin = 0.010;
-const border = 0.020;
-const radius = 0.070;
-const zFront = 0.003;
-
-const gradCanvas = document.createElement("canvas");
-gradCanvas.width = 512; gradCanvas.height = 512;
-const gctx = gradCanvas.getContext("2d");
-const gradTex = new THREE.CanvasTexture(gradCanvas);
-gradTex.colorSpace = THREE.SRGBColorSpace;
-gradTex.minFilter = THREE.LinearFilter;
-gradTex.magFilter = THREE.LinearFilter;
-
-function drawGradient(phase, energy){
-  gctx.clearRect(0,0,512,512);
-
-  // Gradiente horizontal: IZQ blanco → DER dorado (con una leve animación)
-  const wob = 0.08 * Math.sin(phase * 1.25);
-  const a = 0.90 + energy * 0.08;
-
-  const grd = gctx.createLinearGradient(0, 256, 512, 256);
-
-  // IZQUIERDA (blanco)
-  grd.addColorStop(0.00, `rgba(255, 255, 255, ${a})`);
-  grd.addColorStop(0.28 + wob*0.3, `rgba(250, 245, 230, ${a})`);
-
-  // CENTRO (champán)
-  grd.addColorStop(0.52, `rgba(240, 215, 150, ${a})`);
-
-  // DERECHA (dorado)
-  grd.addColorStop(0.78 - wob*0.3, `rgba(220, 180, 80, ${a})`);
-  grd.addColorStop(1.00, `rgba(170, 125, 35, ${a})`);
-
-  gctx.fillStyle = grd;
-  gctx.fillRect(0,0,512,512);
-
-  // Sutil "hotspot" que se mueve con phase/energy
-  const cx = 256 + Math.cos(phase*0.9) * 40;
-  const cy = 256 + Math.sin(phase*0.9) * 40;
-  const rg = gctx.createRadialGradient(cx, cy, 0, cx, cy, 220);
-  rg.addColorStop(0.0, `rgba(255,255,255, ${0.10 + energy*0.10})`);
-  rg.addColorStop(1.0, "rgba(0,0,0,0)");
-  gctx.fillStyle = rg;
-  gctx.fillRect(0,0,512,512);
-
-  gradTex.needsUpdate = true;
-}
+updateVideoCornersWorld();
 
 function roundedRectShape(w,h,r){
   const x = -w/2, y = -h/2;
@@ -286,6 +191,47 @@ function roundedRectShape(w,h,r){
   return s;
 }
 
+const frameGroup = new THREE.Group();
+frameGroup.position.copy(screen.position);
+frameGroup.rotation.copy(screen.rotation);
+scene.add(frameGroup);
+
+const margin = 0.010;
+const border = 0.022;
+const radius = 0.070;
+const zFront = 0.003;
+
+const gradCanvas = document.createElement("canvas");
+gradCanvas.width = 512; gradCanvas.height = 512;
+const gctx = gradCanvas.getContext("2d");
+const gradTex = new THREE.CanvasTexture(gradCanvas);
+gradTex.colorSpace = THREE.SRGBColorSpace;
+gradTex.minFilter = THREE.LinearFilter;
+gradTex.magFilter = THREE.LinearFilter;
+
+function drawGradient(phase, energy){
+  gctx.clearRect(0,0,512,512);
+  const wob = 0.08 * Math.sin(phase * 1.12);
+  const a = 0.88 + energy * 0.08;
+  const grd = gctx.createLinearGradient(0, 256, 512, 256);
+  grd.addColorStop(0.00, `rgba(255,255,255,${a})`);
+  grd.addColorStop(0.28 + wob*0.3, `rgba(255,244,222,${a})`);
+  grd.addColorStop(0.56, `rgba(255,225,165,${a})`);
+  grd.addColorStop(0.78 - wob*0.3, `rgba(238,192,90,${a})`);
+  grd.addColorStop(1.00, `rgba(204,154,46,${a})`);
+  gctx.fillStyle = grd;
+  gctx.fillRect(0,0,512,512);
+
+  const cx = 256 + Math.cos(phase*0.9) * 40;
+  const cy = 256 + Math.sin(phase*0.9) * 40;
+  const rg = gctx.createRadialGradient(cx, cy, 0, cx, cy, 220);
+  rg.addColorStop(0.0, `rgba(255,255,255, ${0.10 + energy*0.10})`);
+  rg.addColorStop(1.0, "rgba(0,0,0,0)");
+  gctx.fillStyle = rg;
+  gctx.fillRect(0,0,512,512);
+  gradTex.needsUpdate = true;
+}
+
 const outerW = screenW + margin*2;
 const outerH = screenH + margin*2;
 const innerW = outerW - border*2;
@@ -296,7 +242,7 @@ const hole  = roundedRectShape(innerW, innerH, Math.max(0.001, radius - border))
 outer.holes.push(hole);
 
 const frameGeo = new THREE.ShapeGeometry(outer);
-const frameMat = new THREE.MeshBasicMaterial({ map: gradTex, transparent:true, opacity:0.85 });
+const frameMat = new THREE.MeshBasicMaterial({ map: gradTex, transparent:true, opacity:0.84 });
 const frameMesh = new THREE.Mesh(frameGeo, frameMat);
 frameMesh.position.set(0,0,zFront);
 frameGroup.add(frameMesh);
@@ -304,215 +250,274 @@ frameGroup.add(frameMesh);
 let frameEnergy = 0;
 let framePhase = 0;
 
-// ==================== HELPERS COLOR/GRADIENTE ANIMADO ====================
-function clamp(x, a, b){ return Math.max(a, Math.min(b, x)); }
-function lerp(a,b,t){ return a + (b-a)*t; }
-function rgb(r,g,b,a=1){ return `rgba(${r|0},${g|0},${b|0},${a})`; }
+// ==================== MURAL DE TEXTOS ====================
+const muralRoot = new THREE.Group();
+scene.add(muralRoot);
 
-function makeAnimatedTitleGradient(ctx, phase, w, h){
-  const ang = phase * 0.20;
-  const cx = w * 0.5, cy = h * 0.5;
-  const dx = Math.cos(ang) * w * 0.55;
-  const dy = Math.sin(ang) * h * 0.55;
+let muralInitialized = false;
+const triggeredLines = [];
+let nextLineIndex = 0;
 
-  const g = ctx.createLinearGradient(cx - dx, cy - dy, cx + dx, cy + dy);
+const tempCameraPos = new THREE.Vector3();
+const tempLookTarget = new THREE.Vector3();
 
-  const p = 0.5 + 0.5 * Math.sin(phase * 0.85);
-  const band = 0.16;
-
-  const a0 = clamp(p - band*2.0, 0, 1);
-  const a1 = clamp(p - band*0.6, 0, 1);
-  const a2 = clamp(p,            0, 1);
-  const a3 = clamp(p + band*0.6, 0, 1);
-  const a4 = clamp(p + band*2.0, 0, 1);
-
-  // Paleta morado ↔ blanco (halo)
-  const deep   = [120,  40, 255];
-  const mid    = [170,  90, 255];
-  const lilac  = [210, 175, 255];
-  const white  = [255, 255, 255];
-
-  g.addColorStop(0.00, rgb(deep[0],  deep[1],  deep[2],  0.98));
-  g.addColorStop(a0,   rgb(deep[0],  deep[1],  deep[2],  0.98));
-  g.addColorStop(a1,   rgb(mid[0],   mid[1],   mid[2],   0.99));
-  g.addColorStop(a2,   rgb(white[0], white[1], white[2], 0.99));
-  g.addColorStop(a3,   rgb(lilac[0], lilac[1], lilac[2], 0.99));
-  g.addColorStop(a4,   rgb(mid[0],   mid[1],   mid[2],   0.98));
-  g.addColorStop(1.00, rgb(deep[0],  deep[1],  deep[2],  0.98));
-
-  return g;
+function getCameraYaw(){
+  const forward = new THREE.Vector3();
+  camera.getWorldDirection(forward).normalize();
+  return Math.atan2(-forward.x, -forward.z);
 }
 
-function makeAnimatedGlowColor(phase, alpha){
-  const t = 0.5 + 0.5*Math.sin(phase * 0.7);
-  const r = lerp(255, 170, t); // blanco -> lilac
-  const g = lerp(255,  90, t);
-  const b = lerp(255, 255, t);
-  return `rgba(${r|0},${g|0},${b|0},${alpha})`;
+function buildFrontSlots(){
+  const ys = [0.82, 0.18, -0.46]; // verso 1 arriba, 2 centro, 3 abajo
+  const yJitter = [0.11, -0.04, 0.08, -0.09, 0.03, -0.12, 0.06, -0.05, 0.10, -0.08, 0.04, -0.11, 0.07, -0.03, 0.09];
+  const leftX  = [-1.82, -1.66, -1.49, -1.32, -1.15, -0.99, -0.84];
+  const rightX = [ 0.84,  0.99,  1.15,  1.32,  1.49,  1.66,  1.82,  1.98];
+  const leftZ  = [-1.84, -1.73, -1.63, -1.54, -1.47, -1.41, -1.36];
+  const rightZ = [-1.36, -1.41, -1.47, -1.54, -1.63, -1.73, -1.84, -1.96];
+
+  return ys.flatMap((baseY, verseIndex) => {
+    return Array.from({ length: HAIKU_LANGUAGES.length }, (_, langIndex) => {
+      const isLeft = langIndex < 7;
+      const i = isLeft ? langIndex : langIndex - 7;
+      const x = isLeft ? leftX[i] : rightX[i];
+      const zBase = isLeft ? leftZ[i] : rightZ[i];
+      const z = zBase + langIndex * 0.018; // los que llegan después quedan un poco más cerca del espectador
+      const y = baseY + yJitter[langIndex] + (isLeft ? -0.01 * i : 0.01 * i);
+      const spawnX = isLeft ? -0.52 : 0.52;
+      return {
+        verseIndex,
+        langIndex,
+        target: new THREE.Vector3(x, y, z),
+        spawn: new THREE.Vector3(spawnX, baseY + yJitter[langIndex] * 0.35, -1.04)
+      };
+    });
+  });
 }
+const ARC_SLOTS = buildFrontSlots();
 
-// ==================== MURAL HAIKU FRONTAL ====================
-const HAIIKU_DEBUG = false;
-const MURAL_LOCAL_Z_BASE = 0.22; // delante de la pantalla (lado espectador)
-const MURAL_LOCAL_Z_STEP = 0.012; // cada texto nuevo queda un poco más delante
-const MURAL_FONT_PX = 46;
-const MURAL_PAD_X = 34;
-const MURAL_PAD_Y = 20;
-const MURAL_LINE_H = 58;
-const MURAL_PLANE_H = 0.17;
-const MURAL_APPEAR_DUR = 0.85;
-const MURAL_MOVE_DUR = 1.45;
-
-const verseBaseY = { 1: 0.92, 2: 0.28, 3: -0.34 };
-const sideX = {
-  left:  [-1.04, -1.16, -1.30, -1.44, -1.58, -1.72, -1.86, -2.00],
-  right: [ 1.04,  1.16,  1.30,  1.44,  1.58,  1.72,  1.86,  2.00]
-};
-const sideYOffset = [0.16, -0.02, 0.28, -0.14, 0.08, -0.24, 0.22, -0.34];
-const sideOrder = ['left','right','left','right','left','right','left','right','left','right','left','right','left','right','right'];
-
-const muralObjects = [];
-const verseCounts = { 1:0, 2:0, 3:0 };
-
-function clearMural(){
-  for (const o of muralObjects){
-    scene.remove(o.plane);
-    o.plane.geometry.dispose();
-    o.mat.dispose();
-    o.texture.dispose();
+function wrapTextByWidth(ctx, text, maxWidth){
+  if (!text.includes(" ")) return [text];
+  const words = text.split(" ");
+  const lines = [];
+  let current = words[0] || "";
+  for (let i=1;i<words.length;i++){
+    const test = current + " " + words[i];
+    if (ctx.measureText(test).width <= maxWidth){
+      current = test;
+    }else{
+      lines.push(current);
+      current = words[i];
+    }
   }
-  muralObjects.length = 0;
-  verseCounts[1] = verseCounts[2] = verseCounts[3] = 0;
+  if (current) lines.push(current);
+  return lines;
 }
 
-function makeTextCanvas(lines){
-  const m = document.createElement('canvas').getContext('2d');
-  m.font = `${MURAL_FONT_PX}px ${fontName()}`;
-  const arr = Array.isArray(lines) ? lines : [String(lines)];
-  const widths = arr.map(t => m.measureText(t).width);
-  const w = Math.ceil(Math.max(...widths) + MURAL_PAD_X*2);
-  const h = Math.ceil(arr.length * MURAL_LINE_H + MURAL_PAD_Y*2);
+function makeTextPlane(text, rtl = false){
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d");
+  const fontPx = 50;
+  ctx.font = `600 ${fontPx}px system-ui, -apple-system, "Segoe UI", Arial, sans-serif`;
+  const maxTextWidth = 780;
+  const lines = wrapTextByWidth(ctx, text, maxTextWidth);
+  const widths = lines.map(line => ctx.measureText(line).width);
+  const paddingX = 42;
+  const paddingY = 26;
+  const lineH = 58;
+  canvas.width = Math.ceil(Math.max(...widths, 120) + paddingX*2);
+  canvas.height = Math.ceil(lines.length * lineH + paddingY*2);
 
-  const canvas = document.createElement('canvas');
-  canvas.width = w; canvas.height = h;
-  const ctx = canvas.getContext('2d');
-  ctx.clearRect(0,0,w,h);
-  ctx.font = `${MURAL_FONT_PX}px ${fontName()}`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
+  const cx = canvas.getContext("2d");
+  cx.clearRect(0,0,canvas.width,canvas.height);
+  cx.font = `600 ${fontPx}px system-ui, -apple-system, "Segoe UI", Arial, sans-serif`;
+  cx.textAlign = "center";
+  cx.textBaseline = "middle";
+  if ("direction" in cx) cx.direction = rtl ? "rtl" : "ltr";
 
-  let y = MURAL_PAD_Y + MURAL_LINE_H/2;
-  for (const line of arr){
-    ctx.fillStyle = 'rgba(255,255,255,0.98)';
-    ctx.shadowColor = 'rgba(0,0,0,0.92)';
-    ctx.shadowBlur = 18;
-    ctx.fillText(line, w/2, y);
-    y += MURAL_LINE_H;
+  const bg = cx.createLinearGradient(0,0,canvas.width,canvas.height);
+  bg.addColorStop(0,"rgba(255,255,255,0.12)");
+  bg.addColorStop(1,"rgba(255,215,145,0.08)");
+  cx.fillStyle = bg;
+  roundRect(cx, 0, 0, canvas.width, canvas.height, 24);
+  cx.fill();
+
+  cx.strokeStyle = "rgba(255,235,200,0.28)";
+  cx.lineWidth = 2;
+  roundRect(cx, 1, 1, canvas.width-2, canvas.height-2, 24);
+  cx.stroke();
+
+  let y = paddingY + lineH/2;
+  for (const line of lines){
+    cx.shadowColor = "rgba(0,0,0,0.60)";
+    cx.shadowBlur = 18;
+    cx.fillStyle = "rgba(255,255,255,0.97)";
+    cx.fillText(line, canvas.width/2, y);
+    y += lineH;
   }
 
-  return { canvas, aspect: w / h };
-}
-
-function getMuralLocalTarget(verse, idx){
-  const side = sideOrder[idx] || (idx % 2 === 0 ? 'left' : 'right');
-  const sideIndex = Math.floor(idx / 2) + (side === 'right' && idx === 14 ? 7 : 0);
-  const xList = sideX[side];
-  const safeIndex = Math.min(sideIndex, xList.length - 1);
-  const x = xList[safeIndex];
-  const y = verseBaseY[verse] + sideYOffset[safeIndex % sideYOffset.length];
-  const z = MURAL_LOCAL_Z_BASE + idx * MURAL_LOCAL_Z_STEP;
-  return new THREE.Vector3(x, y, z);
-}
-
-function localToScreenWorld(localVec, out){
-  out.copy(localVec);
-  screen.localToWorld(out);
-  return out;
-}
-
-function spawnHaikuCue(cue){
-  const verse = cue.verse;
-  const idx = verseCounts[verse]++;
-  const { canvas, aspect } = makeTextCanvas(cue.text);
   const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
   texture.minFilter = THREE.LinearFilter;
   texture.magFilter = THREE.LinearFilter;
   texture.generateMipmaps = false;
 
-  const planeH = MURAL_PLANE_H;
-  const planeW = planeH * aspect;
-  const mat = new THREE.MeshBasicMaterial({
+  const aspect = canvas.width / canvas.height;
+  const physicalH = 0.19 + Math.max(0, lines.length - 1) * 0.05;
+  const physicalW = Math.min(1.08, physicalH * aspect);
+
+  const material = new THREE.MeshBasicMaterial({
     map: texture,
     transparent: true,
     depthWrite: false,
     depthTest: false,
-    opacity: 0.0,
+    opacity: 0
   });
-  const plane = new THREE.Mesh(new THREE.PlaneGeometry(planeW, planeH), mat);
-  plane.renderOrder = 1200 + verse * 40 + idx;
 
-  const startLocal = new THREE.Vector3(
-    cue.side === 'right' ? 0.92 : -0.92,
-    verseBaseY[verse] + 0.02,
-    MURAL_LOCAL_Z_BASE + idx * MURAL_LOCAL_Z_STEP + 0.03
-  );
-  const targetLocal = getMuralLocalTarget(verse, idx);
+  const plane = new THREE.Mesh(new THREE.PlaneGeometry(physicalW, physicalH), material);
+  plane.renderOrder = 997;
+  plane.userData.texture = texture;
+  return plane;
+}
 
-  const startWorld = new THREE.Vector3();
-  const targetWorld = new THREE.Vector3();
-  localToScreenWorld(startLocal, startWorld);
-  localToScreenWorld(targetLocal, targetWorld);
+function roundRect(ctx, x, y, w, h, r){
+  ctx.beginPath();
+  ctx.moveTo(x+r, y);
+  ctx.lineTo(x+w-r, y);
+  ctx.quadraticCurveTo(x+w, y, x+w, y+r);
+  ctx.lineTo(x+w, y+h-r);
+  ctx.quadraticCurveTo(x+w, y+h, x+w-r, y+h);
+  ctx.lineTo(x+r, y+h);
+  ctx.quadraticCurveTo(x, y+h, x, y+h-r);
+  ctx.lineTo(x, y+r);
+  ctx.quadraticCurveTo(x, y, x+r, y);
+  ctx.closePath();
+}
 
-  plane.position.copy(startWorld);
-  plane.quaternion.copy(screen.quaternion);
-  plane.scale.setScalar(0.94);
-  scene.add(plane);
+function buildTimeline(){
+  const list = [];
+  for (let verseIndex=0; verseIndex<3; verseIndex++){
+    for (let langIndex=0; langIndex<HAIKU_LANGUAGES.length; langIndex++){
+      const item = HAIKU_LANGUAGES[langIndex];
+      list.push({
+        time: verseIndex * VERSE_DURATION + langIndex * APPEAR_INTERVAL,
+        verseIndex,
+        langIndex,
+        text: item.verses[verseIndex],
+        rtl: !!item.rtl
+      });
+    }
+  }
+  return list.sort((a,b) => a.time - b.time);
+}
+const HAikuTimeline = buildTimeline();
 
-  muralObjects.push({
-    cue,
-    idx,
-    verse,
-    plane,
-    mat,
-    texture,
+function initMuralLayout(){
+  muralRoot.clear();
+  triggeredLines.length = 0;
+  nextLineIndex = 0;
+
+  camera.getWorldPosition(tempCameraPos);
+  muralRoot.position.copy(tempCameraPos);
+  muralRoot.rotation.set(0, getCameraYaw(), 0);
+  muralInitialized = true;
+}
+
+function spawnTimelineLine(entry){
+  const slot = ARC_SLOTS.find(s => s.verseIndex === entry.verseIndex && s.langIndex === entry.langIndex);
+  if (!slot) return;
+
+  const plane = makeTextPlane(entry.text, entry.rtl);
+  plane.position.copy(slot.spawn);
+  plane.scale.setScalar(0.86);
+  plane.renderOrder = 997 + triggeredLines.length;
+  muralRoot.add(plane);
+
+  triggeredLines.push({
+    mesh: plane,
+    from: slot.spawn.clone(),
+    to: slot.target.clone(),
     bornAt: video.currentTime,
-    startWorld,
-    targetWorld,
-    done: false,
+    duration: 1.25
   });
 }
 
-function easeOutCubic(x){ return 1 - Math.pow(1 - x, 3); }
-
 function updateMural(t){
-  for (const o of muralObjects){
-    const age = t - o.bornAt;
-    const fadeK = Math.min(1, Math.max(0, age / MURAL_APPEAR_DUR));
-    const moveK = Math.min(1, Math.max(0, age / MURAL_MOVE_DUR));
-    const e = easeOutCubic(moveK);
+  if (!muralInitialized) initMuralLayout();
 
-    o.mat.opacity = fadeK;
-    o.plane.position.lerpVectors(o.startWorld, o.targetWorld, e);
-    o.plane.quaternion.copy(screen.quaternion);
+  while (nextLineIndex < HAikuTimeline.length && t >= HAikuTimeline[nextLineIndex].time){
+    spawnTimelineLine(HAikuTimeline[nextLineIndex]);
+    nextLineIndex++;
+  }
 
-    const s = 0.94 + 0.06 * fadeK;
-    o.plane.scale.set(s, s, 1);
-    if (moveK >= 1) o.done = true;
+  camera.getWorldPosition(tempLookTarget);
+
+  for (const item of triggeredLines){
+    const p = THREE.MathUtils.clamp((t - item.bornAt) / item.duration, 0, 1);
+    const eased = 1 - Math.pow(1 - p, 3);
+    item.mesh.position.lerpVectors(item.from, item.to, eased);
+    const s = 0.86 + 0.14 * eased;
+    item.mesh.scale.setScalar(s);
+    item.mesh.material.opacity = THREE.MathUtils.clamp(p * 1.8, 0, 0.98);
+    item.mesh.lookAt(tempLookTarget);
   }
 }
 
-// ==================== CUES ====================
+// ==================== CONTROLLERS / HÁPTICA ====================
+const grip0 = renderer.xr.getControllerGrip(0);
+const grip1 = renderer.xr.getControllerGrip(1);
+scene.add(grip0);
+scene.add(grip1);
 
-const cues = [...CUES].sort((a,b)=>a.t-b.t);
-let nextCue = 0;
+let controllerRightObj = null;
+let controllerLeftObj  = null;
+let rightHaptic = null;
+let leftHaptic = null;
 
-// ==================== MIDI LIB + CARGA ====================
+function mapGrips(session){
+  controllerRightObj = null;
+  controllerLeftObj  = null;
+  const pointers = [];
+  for (const src of session.inputSources){
+    if (src.targetRayMode === "tracked-pointer") pointers.push(src);
+  }
+  for (let i=0;i<pointers.length;i++){
+    const src = pointers[i];
+    const obj = (i === 0) ? grip0 : grip1;
+    if (src.handedness === "right") controllerRightObj = obj;
+    if (src.handedness === "left")  controllerLeftObj  = obj;
+  }
+}
+
+function updateHaptics(session){
+  rightHaptic = null;
+  leftHaptic = null;
+  for (const src of session.inputSources){
+    if (!src.gamepad) continue;
+    const acts = src.gamepad.hapticActuators;
+    if (!acts || acts.length === 0) continue;
+    if (src.handedness === "right") rightHaptic = acts[0];
+    if (src.handedness === "left")  leftHaptic  = acts[0];
+  }
+}
+
+function pulseController(actuator){
+  if (!actuator) return false;
+  try{ actuator.pulse(HAPTIC_INTENSITY, HAPTIC_DURATION_MS); return true; }catch{ return false; }
+}
+
+// ==================== MIDI ====================
 let MidiLib = null;
+let rightTimes = [];
+let leftTimes  = [];
+let rightIdx = 0;
+let leftIdx  = 0;
+let lastVideoTimeForLoop = 0;
+let lastPulseRightAt = -999;
+let lastPulseLeftAt  = -999;
+
 async function loadMidiLib(){
   if (MidiLib) return;
-  log("⏳ Cargando librería MIDI…");
   MidiLib = await import("https://esm.sh/@tonejs/midi@2.0.28?bundle");
-  log("✅ Librería MIDI lista");
 }
 async function loadMidiTimes(url){
   await loadMidiLib();
@@ -528,117 +533,38 @@ async function loadMidiTimes(url){
   times.sort((a,b)=>a-b);
   return times;
 }
-
-// ==================== CONTROLLERS (Quest) ====================
-const grip0 = renderer.xr.getControllerGrip(0);
-const grip1 = renderer.xr.getControllerGrip(1);
-scene.add(grip0);
-scene.add(grip1);
-
-let controllerRightObj = null;
-let controllerLeftObj  = null;
-
-function mapGrips(session){
-  controllerRightObj = null;
-  controllerLeftObj  = null;
-
-  const pointers = [];
-  for (const src of session.inputSources){
-    if (src.targetRayMode === "tracked-pointer") pointers.push(src);
+function resyncIndex(times, midiTime){
+  let lo = 0, hi = times.length;
+  while (lo < hi){
+    const mid = (lo + hi) >> 1;
+    if (times[mid] <= midiTime) lo = mid + 1;
+    else hi = mid;
   }
-  for (let i=0;i<pointers.length;i++){
-    const src = pointers[i];
-    const obj = (i === 0) ? grip0 : grip1;
-    if (src.handedness === "right") controllerRightObj = obj;
-    if (src.handedness === "left")  controllerLeftObj  = obj;
-  }
-
-  log(controllerRightObj ? "🎮 Mando derecho mapeado" : "ℹ️ Sin mando derecho (modo móvil/hand-tracking)");
-  log(controllerLeftObj  ? "🎮 Mando izquierdo mapeado" : "ℹ️ Sin mando izquierdo (modo móvil/hand-tracking)");
+  return lo;
 }
 
-// ==================== PARTÍCULAS (shader + fade + atracción por partícula) ====================
-const MAX_PARTICLES = 260;
+// ==================== PARTÍCULAS ====================
+const MAX_PARTICLES = 280;
 const P_SPAWN = 3;
 const P_LIFE = 10;
-
 const PARTICLE_SPEED = 0.55;
 const TARGET_BIAS_PUSH = 0.045;
 const TARGET_ATTRACT   = 0.20;
 
-// Viewer extra (MIDI izq)
-const LEFT_VIEWER_PARTICLES = true;
-const LEFT_VIEWER_SPAWNS_PER_HIT = 1;
-const LEFT_VIEWER_SPAWN_PROB = 0.85;
-
-const VIEWER_Z_NEAR = 0.55;
-const VIEWER_Z_FAR  = 1.35;
-const VIEWER_X_MAX  = 0.75;
-const VIEWER_Y_MAX  = 0.45;
-
-// ==================== TÍTULO: PARTÍCULAS ALEATORIAS (2–14s) ====================
-const TITLE_PARTICLES_START = 2.0;
-const TITLE_PARTICLES_END   = 14.0;
-
-const TITLE_PARTICLE_RATE = 18;
+const TITLE_PARTICLES_START = 1.0;
+const TITLE_PARTICLES_END   = 12.0;
+const TITLE_PARTICLE_RATE = 16;
 const TITLE_PARTICLE_LIFE = 3.6;
-const TITLE_PARTICLE_WARM = 0.95;
-
-const TITLE_Z_NEAR = 0.75;
-const TITLE_Z_FAR  = 1.25;
-const TITLE_X_MAX  = 0.42;
-const TITLE_Y_MAX  = 0.22;
-
-const TITLE_TO_VIEWER_Z_NEAR = 0.18;
-const TITLE_TO_VIEWER_Z_FAR  = 0.40;
-const TITLE_TO_VIEWER_X_MAX  = 0.18;
-const TITLE_TO_VIEWER_Y_MAX  = 0.10;
 const TITLE_TO_VIEWER_ATTR_MUL = 2.6;
 const TITLE_TO_VIEWER_PUSH = 0.18;
 
-let titleAcc = 0;
-
-// alternancia de color para partículas de entorno/cometa
-let ENV_ALT = 0;
-let COMET_ALT = 0;
-
-// ==================== COMETA INTRO (0–14s) ====================
-const INTRO_NO_MIDI_SECONDS = 5.0;
 const COMET_ENABLED = true;
-const COMET_TURNS = 1.0;
+const INTRO_NO_MIDI_SECONDS = 5.0;
 const COMET_SPRITE_SCALE = 0.14;
-
-const COMET_TRAIL_RATE = 220;
-const COMET_TRAIL_LIFE = 3.4;
-const COMET_TRAIL_WARM = 0.95;
-
-const COMET_ATTRACT_MUL = 4.0;
-const COMET_TO_VIEWER_PUSH = 0.28;
-
-const COMET_END_Z = 0.55;
-const COMET_END_Y = 0.06;
-
-function makeSpriteTexture(){
-  const c = document.createElement("canvas");
-  c.width = 64; c.height = 64;
-  const cx = c.getContext("2d");
-  cx.clearRect(0,0,64,64);
-  const g = cx.createRadialGradient(32,32,0,32,32,30);
-
-  // Importante: el shader usa principalmente tex.a (alpha). Dejamos RGB neutro (blanco).
-  g.addColorStop(0.0,"rgba(255,255,255,1)");
-  g.addColorStop(0.6,"rgba(255,255,255,0.40)");
-  g.addColorStop(1.0,"rgba(255,255,255,0)");
-  cx.fillStyle = g;
-  cx.fillRect(0,0,64,64);
-
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.minFilter = THREE.LinearFilter;
-  tex.magFilter = THREE.LinearFilter;
-  return tex;
-}
-const spriteTex = makeSpriteTexture();
+const COMET_TRAIL_RATE = 210;
+const COMET_TRAIL_LIFE = 3.3;
+const COMET_ATTRACT_MUL = 3.8;
+const COMET_TO_VIEWER_PUSH = 0.26;
 
 const positions = new Float32Array(MAX_PARTICLES * 3);
 const colors    = new Float32Array(MAX_PARTICLES * 3);
@@ -646,7 +572,6 @@ const alphas    = new Float32Array(MAX_PARTICLES);
 const alive     = new Float32Array(MAX_PARTICLES);
 const maxLife   = new Float32Array(MAX_PARTICLES);
 const velocity  = new Float32Array(MAX_PARTICLES * 3);
-
 const attractMul = new Float32Array(MAX_PARTICLES);
 const targetX = new Float32Array(MAX_PARTICLES);
 const targetY = new Float32Array(MAX_PARTICLES);
@@ -662,61 +587,46 @@ for (let i=0;i<MAX_PARTICLES;i++){
   maxLife[i] = P_LIFE;
   attractMul[i] = 1.0;
   positions[i*3+1] = -999;
-  alphas[i]=0;
+  alphas[i] = 0;
 }
 
-/* ============================================================
-   ✅ FIX XR móvil:
-   - En "immersive-ar" de móvil, uSize=22 (Quest) es ENANO.
-   - Detectamos si la sesión tiene mandos (tracked-pointer+gamepad):
-       * si NO → móvil AR → tamaño grande
-       * si SÍ → headset → tamaño normal
-   ============================================================ */
-const isProbablyMobile = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+function makeSpriteTexture(){
+  const c = document.createElement("canvas");
+  c.width = 64; c.height = 64;
+  const cx = c.getContext("2d");
+  const g = cx.createRadialGradient(32,32,0,32,32,30);
+  g.addColorStop(0.0,"rgba(255,255,255,1)");
+  g.addColorStop(0.6,"rgba(255,255,255,0.40)");
+  g.addColorStop(1.0,"rgba(255,255,255,0)");
+  cx.fillStyle = g;
+  cx.fillRect(0,0,64,64);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  return tex;
+}
+const spriteTex = makeSpriteTexture();
 
-// calibres
-const POINT_SIZE_XR_HEADSET = 22.0;     // Quest / visor
-const POINT_SIZE_XR_MOBILE  = 64.0;     // 👈 móvil en XR (AR handheld)
-const POINT_SIZE_FLAT_MOBILE = 44.0;    // móvil sin XR (te iba bien)
+const isProbablyMobile = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+const POINT_SIZE_XR_HEADSET = 22.0;
+const POINT_SIZE_XR_MOBILE  = 64.0;
+const POINT_SIZE_FLAT_MOBILE = 44.0;
 const POINT_SIZE_FLAT_DESKTOP = 28.0;
 
 function xrLooksLikeHeadset(session){
   if (!session) return false;
-
-  // Si hay tracked-pointer con gamepad, casi seguro es visor con mandos (Quest)
   for (const src of session.inputSources){
     if (src?.targetRayMode === "tracked-pointer" && src?.gamepad) return true;
   }
   return false;
 }
-
-function applyParticlePointSize(session = null){
-  const presenting = renderer.xr.isPresenting === true;
-
-  if (!presenting){
-    pMat.uniforms.uSize.value = isProbablyMobile ? POINT_SIZE_FLAT_MOBILE : POINT_SIZE_FLAT_DESKTOP;
-    return;
-  }
-
-  // Estamos en XR:
-  const headset = xrLooksLikeHeadset(session ?? renderer.xr.getSession?.());
-  if (headset){
-    pMat.uniforms.uSize.value = POINT_SIZE_XR_HEADSET;
-  } else {
-    // XR en móvil (AR handheld) → agranda fuerte
-    pMat.uniforms.uSize.value = isProbablyMobile ? POINT_SIZE_XR_MOBILE : POINT_SIZE_XR_HEADSET;
-  }
-}
-
 const pMat = new THREE.ShaderMaterial({
   transparent: true,
   depthWrite: false,
   depthTest: false,
   blending: THREE.AdditiveBlending,
-  uniforms: {
-    uMap: { value: spriteTex },
-    uSize: { value: POINT_SIZE_XR_HEADSET }
-  },
+  uniforms: { uMap: { value: spriteTex }, uSize: { value: POINT_SIZE_XR_HEADSET } },
   vertexShader: `
     attribute vec3 color;
     attribute float aAlpha;
@@ -728,10 +638,7 @@ const pMat = new THREE.ShaderMaterial({
       vAlpha = aAlpha;
       vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
       gl_Position = projectionMatrix * mvPosition;
-
       float dist = -mvPosition.z;
-
-      // tamaño ~ 1/dist, pero con mínimo (para evitar micro en XR)
       float s = uSize * (1.0 / max(0.18, dist));
       gl_PointSize = max(3.0, s);
     }
@@ -749,13 +656,21 @@ const pMat = new THREE.ShaderMaterial({
     }
   `
 });
-
 const points = new THREE.Points(pGeom, pMat);
 points.frustumCulled = false;
 points.renderOrder = 999;
 scene.add(points);
 
-// sprite cometa
+function applyParticlePointSize(session = null){
+  const presenting = renderer.xr.isPresenting === true;
+  if (!presenting){
+    pMat.uniforms.uSize.value = isProbablyMobile ? POINT_SIZE_FLAT_MOBILE : POINT_SIZE_FLAT_DESKTOP;
+    return;
+  }
+  const headset = xrLooksLikeHeadset(session ?? renderer.xr.getSession?.());
+  pMat.uniforms.uSize.value = headset ? POINT_SIZE_XR_HEADSET : (isProbablyMobile ? POINT_SIZE_XR_MOBILE : POINT_SIZE_XR_HEADSET);
+}
+
 const cometMat = new THREE.SpriteMaterial({
   map: spriteTex,
   transparent: true,
@@ -769,73 +684,80 @@ cometSprite.visible = false;
 cometSprite.renderOrder = 1000;
 scene.add(cometSprite);
 
-// ✅ Evita que en móvil se vea el primer frame del vídeo (pausado) detrás del overlay
 screen.visible = false;
 frameGroup.visible = false;
-points.visible = false;      // opcional: partículas
-cometSprite.visible = false; // opcional: cometa
+points.visible = false;
+cometSprite.visible = false;
 
-// temp vectors
 let pCursor = 0;
 const tmpSpawn = new THREE.Vector3();
 const tmpTarget = new THREE.Vector3();
 const tmpDir = new THREE.Vector3();
 const tmpPos = new THREE.Vector3();
-const tmpCamDir   = new THREE.Vector3();
-const tmpCamUp    = new THREE.Vector3();
+const tmpCamDir = new THREE.Vector3();
+const tmpCamUp = new THREE.Vector3();
 const tmpCamRight = new THREE.Vector3();
 const tmpViewerPos = new THREE.Vector3();
 const tmpViewerEnd = new THREE.Vector3();
-const tmpLocal = new THREE.Vector3();
 
+let titleAcc = 0;
 let cometTrailAcc = 0;
 let cometInited = false;
 const cometPos = new THREE.Vector3();
 const cometPrev = new THREE.Vector3();
-const cometDir  = new THREE.Vector3();
 
-// util
-function pickTarget(isRight){ return isRight ? cornerTR : cornerTL; }
-function pickMobileSpawn(isRight){ return isRight ? cornerBR : cornerBL; }
-function smoothstep01(x){ x = Math.max(0, Math.min(1, x)); return x*x*(3 - 2*x); }
-
-// ==================== VIEWER POS ====================
 function randomViewerWorldPos(out, zNear, zFar, xMax, yMax){
   const camPos = camera.getWorldPosition(tmpPos);
   camera.getWorldDirection(tmpCamDir).normalize();
   tmpCamUp.set(0,1,0).applyQuaternion(camera.quaternion).normalize();
   tmpCamRight.copy(tmpCamDir).cross(tmpCamUp).normalize();
-
   const z = zNear + Math.random() * (zFar - zNear);
   const x = (Math.random()*2 - 1) * xMax;
   const y = (Math.random()*2 - 1) * yMax;
-
   out.copy(camPos)
     .addScaledVector(tmpCamDir, z)
     .addScaledVector(tmpCamRight, x)
     .addScaledVector(tmpCamUp, y);
-
   return out;
 }
-
 function randomNearViewerTarget(out){
-  return randomViewerWorldPos(
-    out,
-    TITLE_TO_VIEWER_Z_NEAR,
-    TITLE_TO_VIEWER_Z_FAR,
-    TITLE_TO_VIEWER_X_MAX,
-    TITLE_TO_VIEWER_Y_MAX
-  );
+  return randomViewerWorldPos(out, 0.18, 0.40, 0.18, 0.10);
+}
+function pickTarget(isRight){ return isRight ? cornerTR : cornerTL; }
+function pickMobileSpawn(isRight){ return isRight ? cornerBR : cornerBL; }
+
+function setParticleColor(i, isRightSide){
+  if (isRightSide){
+    // derecha: dorado
+    colors[i*3+0] = 1.00;
+    colors[i*3+1] = 0.82 + Math.random()*0.08;
+    colors[i*3+2] = 0.34 + Math.random()*0.08;
+  } else {
+    // izquierda: blanco
+    const w = 0.94 + 0.06*Math.random();
+    colors[i*3+0] = w;
+    colors[i*3+1] = w;
+    colors[i*3+2] = 1.0;
+  }
+}
+function setCometTrailColor(i){
+  if ((i & 1) === 0){
+    const w = 0.95 + 0.05*Math.random();
+    colors[i*3+0] = w;
+    colors[i*3+1] = w;
+    colors[i*3+2] = 1.0;
+  } else {
+    colors[i*3+0] = 1.00;
+    colors[i*3+1] = 0.84 + Math.random()*0.08;
+    colors[i*3+2] = 0.40 + Math.random()*0.08;
+  }
 }
 
-// spawn midi particles
-function spawnParticlesFrom(worldPos, warm, isRightSide){
+function spawnParticlesFrom(worldPos, isRightSide){
   const t = pickTarget(isRightSide);
-
   for (let k=0;k<P_SPAWN;k++){
     const i = pCursor;
     pCursor = (pCursor + 1) % MAX_PARTICLES;
-
     alive[i] = P_LIFE;
     maxLife[i] = P_LIFE;
     attractMul[i] = 1.0;
@@ -843,7 +765,6 @@ function spawnParticlesFrom(worldPos, warm, isRightSide){
     const sx = worldPos.x + (Math.random()-0.5)*0.04;
     const sy = worldPos.y + (Math.random()-0.5)*0.04;
     const sz = worldPos.z + (Math.random()-0.5)*0.04;
-
     positions[i*3+0] = sx;
     positions[i*3+1] = sy;
     positions[i*3+2] = sz;
@@ -861,41 +782,23 @@ function spawnParticlesFrom(worldPos, warm, isRightSide){
     velocity[i*3+0] = vx;
     velocity[i*3+1] = vy;
     velocity[i*3+2] = vz;
-
     targetX[i] = t.x;
     targetY[i] = t.y;
     targetZ[i] = t.z;
 
-    // ✅ Colores por mano:
-    //   - Derecha: dorado
-    //   - Izquierda: blanco
-    if (isRightSide){
-      colors[i*3+0] = 0.98;
-      colors[i*3+1] = 0.82 + 0.12*Math.random();
-      colors[i*3+2] = 0.32 + 0.10*Math.random();
-    } else {
-      const w = 0.92 + 0.08*Math.random();
-      colors[i*3+0] = w;
-      colors[i*3+1] = w;
-      colors[i*3+2] = 1.0;
-    }
-
+    setParticleColor(i, isRightSide);
     alphas[i] = 1.0;
   }
-
   pGeom.attributes.position.needsUpdate = true;
   pGeom.attributes.color.needsUpdate = true;
   pGeom.attributes.aAlpha.needsUpdate = true;
 }
 
-// spawn title particles (entorno): alternadas morado/blanco
-function spawnTitleParticlesAt(worldPos, warm){
+function spawnTitleParticlesAt(worldPos){
   const COUNT = 2;
-
   for (let k=0;k<COUNT;k++){
     const i = pCursor;
     pCursor = (pCursor + 1) % MAX_PARTICLES;
-
     alive[i] = TITLE_PARTICLE_LIFE;
     maxLife[i] = TITLE_PARTICLE_LIFE;
     attractMul[i] = TITLE_TO_VIEWER_ATTR_MUL;
@@ -903,7 +806,6 @@ function spawnTitleParticlesAt(worldPos, warm){
     const sx = worldPos.x + (Math.random()-0.5)*0.05;
     const sy = worldPos.y + (Math.random()-0.5)*0.05;
     const sz = worldPos.z + (Math.random()-0.5)*0.05;
-
     positions[i*3+0] = sx;
     positions[i*3+1] = sy;
     positions[i*3+2] = sz;
@@ -916,7 +818,6 @@ function spawnTitleParticlesAt(worldPos, warm){
     let vx = (Math.random()-0.5)*0.030;
     let vy = (Math.random()-0.5)*0.030;
     let vz = (Math.random()-0.5)*0.030;
-
     tmpDir.copy(tmpTarget).sub(tmpSpawn.set(sx,sy,sz));
     const d = tmpDir.length();
     if (d > 0.0001){
@@ -925,29 +826,18 @@ function spawnTitleParticlesAt(worldPos, warm){
       vy += tmpDir.y * TITLE_TO_VIEWER_PUSH;
       vz += tmpDir.z * TITLE_TO_VIEWER_PUSH;
     }
-
     velocity[i*3+0] = vx;
     velocity[i*3+1] = vy;
     velocity[i*3+2] = vz;
 
-    // ✅ Entorno alternado
-    const alt = (ENV_ALT++ & 1);
-    if (alt === 0){
-      // dorado
-      colors[i*3+0] = 0.98;
-      colors[i*3+1] = 0.82 + 0.12*Math.random();
-      colors[i*3+2] = 0.28 + 0.10*Math.random();
-    } else {
-      // blanco
+    if ((k & 1) === 0){
       const w = 0.94 + 0.06*Math.random();
-      colors[i*3+0] = w;
-      colors[i*3+1] = w;
-      colors[i*3+2] = 1.0;
+      colors[i*3+0] = w; colors[i*3+1] = w; colors[i*3+2] = 1.0;
+    } else {
+      colors[i*3+0] = 1.00; colors[i*3+1] = 0.84 + Math.random()*0.08; colors[i*3+2] = 0.40 + Math.random()*0.08;
     }
-
     alphas[i] = 1.0;
   }
-
   pGeom.attributes.position.needsUpdate = true;
   pGeom.attributes.color.needsUpdate = true;
   pGeom.attributes.aAlpha.needsUpdate = true;
@@ -956,19 +846,14 @@ function spawnTitleParticlesAt(worldPos, warm){
 function updateParticles(dt){
   for (let i=0;i<MAX_PARTICLES;i++){
     if (alive[i] <= 0) continue;
-
     alive[i] -= dt;
-
     const ml = Math.max(0.001, maxLife[i]);
     const a = Math.max(0, alive[i] / ml);
-    const fade = a * a;
-    alphas[i] = fade;
-
+    alphas[i] = a * a;
     if (attractMul[i] > 0.0001){
       tmpPos.set(positions[i*3+0], positions[i*3+1], positions[i*3+2]);
       tmpTarget.set(targetX[i], targetY[i], targetZ[i]);
       tmpDir.copy(tmpTarget).sub(tmpPos);
-
       const dist = tmpDir.length();
       if (dist > 0.001){
         tmpDir.multiplyScalar(1.0 / dist);
@@ -978,15 +863,12 @@ function updateParticles(dt){
         velocity[i*3+2] += tmpDir.z * pull;
       }
     }
-
     positions[i*3+0] += velocity[i*3+0] * dt * PARTICLE_SPEED;
     positions[i*3+1] += velocity[i*3+1] * dt * PARTICLE_SPEED;
     positions[i*3+2] += velocity[i*3+2] * dt * PARTICLE_SPEED;
-
     velocity[i*3+0] *= (1 - dt*1.05);
     velocity[i*3+1] *= (1 - dt*0.55);
     velocity[i*3+2] *= (1 - dt*1.05);
-
     if (alive[i] <= 0){
       positions[i*3+1] = -999;
       alphas[i] = 0;
@@ -996,102 +878,15 @@ function updateParticles(dt){
   pGeom.attributes.aAlpha.needsUpdate = true;
 }
 
-function spawnLeftViewerParticles(){
-  if (!LEFT_VIEWER_PARTICLES) return;
-  if (Math.random() > LEFT_VIEWER_SPAWN_PROB) return;
-
-  for (let s=0; s<LEFT_VIEWER_SPAWNS_PER_HIT; s++){
-    randomViewerWorldPos(tmpViewerPos, VIEWER_Z_NEAR, VIEWER_Z_FAR, VIEWER_X_MAX, VIEWER_Y_MAX);
-    spawnParticlesFrom(tmpViewerPos, 0.90, false);
-  }
-}
-
 function updateTitleParticles(t, dt){
-  if (TITLE_PARTICLE_RATE <= 0) return;
   if (t < TITLE_PARTICLES_START || t > TITLE_PARTICLES_END) return;
-
   titleAcc += dt * TITLE_PARTICLE_RATE;
   const n = Math.floor(titleAcc);
   if (n <= 0) return;
   titleAcc -= n;
-
   for (let i=0;i<n;i++){
-    randomViewerWorldPos(tmpViewerPos, TITLE_Z_NEAR, TITLE_Z_FAR, TITLE_X_MAX, TITLE_Y_MAX);
-    spawnTitleParticlesAt(tmpViewerPos, TITLE_PARTICLE_WARM);
-  }
-}
-
-// ==================== COMETA: PERÍMETRO REDONDEADO REAL ====================
-function roundedRectPerimeterPoint(u, outWorld){
-  u = ((u % 1) + 1) % 1;
-
-  const hw = outerW * 0.5;
-  const hh = outerH * 0.5;
-  const r  = Math.min(radius, hw - 0.001, hh - 0.001);
-
-  const topLen  = (outerW - 2*r);
-  const sideLen = (outerH - 2*r);
-  const arcLen  = (Math.PI * 0.5) * r;
-
-  const total = 2*topLen + 2*sideLen + 4*arcLen;
-  let s = u * total;
-
-  const setLocalToWorld = (x,y)=>{
-    tmpLocal.set(x, y, zFront);
-    outWorld.copy(tmpLocal);
-    frameGroup.localToWorld(outWorld);
-    return outWorld;
-  };
-
-  if (s <= topLen){
-    const x = (-hw + r) + (s / topLen) * topLen;
-    return setLocalToWorld(x, +hh);
-  }
-  s -= topLen;
-
-  if (s <= arcLen){
-    const a = (Math.PI*0.5) - (s / arcLen) * (Math.PI*0.5);
-    const cx = (hw - r), cy = (hh - r);
-    return setLocalToWorld(cx + Math.cos(a)*r, cy + Math.sin(a)*r);
-  }
-  s -= arcLen;
-
-  if (s <= sideLen){
-    const y = (+hh - r) - (s / sideLen) * sideLen;
-    return setLocalToWorld(+hw, y);
-  }
-  s -= sideLen;
-
-  if (s <= arcLen){
-    const a = 0 - (s / arcLen) * (Math.PI*0.5);
-    const cx = (hw - r), cy = (-hh + r);
-    return setLocalToWorld(cx + Math.cos(a)*r, cy + Math.sin(a)*r);
-  }
-  s -= arcLen;
-
-  if (s <= topLen){
-    const x = (+hw - r) - (s / topLen) * topLen;
-    return setLocalToWorld(x, -hh);
-  }
-  s -= topLen;
-
-  if (s <= arcLen){
-    const a = (-Math.PI*0.5) - (s / arcLen) * (Math.PI*0.5);
-    const cx = (-hw + r), cy = (-hh + r);
-    return setLocalToWorld(cx + Math.cos(a)*r, cy + Math.sin(a)*r);
-  }
-  s -= arcLen;
-
-  if (s <= sideLen){
-    const y = (-hh + r) + (s / sideLen) * sideLen;
-    return setLocalToWorld(-hw, y);
-  }
-  s -= sideLen;
-
-  {
-    const a = (-Math.PI) - (s / arcLen) * (Math.PI*0.5);
-    const cx = (-hw + r), cy = (hh - r);
-    return setLocalToWorld(cx + Math.cos(a)*r, cy + Math.sin(a)*r);
+    randomViewerWorldPos(tmpViewerPos, 0.75, 1.25, 0.42, 0.22);
+    spawnTitleParticlesAt(tmpViewerPos);
   }
 }
 
@@ -1100,8 +895,8 @@ function viewerEndWorldPos(out){
   camera.getWorldDirection(tmpCamDir).normalize();
   tmpCamUp.set(0,1,0).applyQuaternion(camera.quaternion).normalize();
   out.copy(camPos)
-    .addScaledVector(tmpCamDir, COMET_END_Z)
-    .addScaledVector(tmpCamUp, COMET_END_Y);
+    .addScaledVector(tmpCamDir, 0.55)
+    .addScaledVector(tmpCamUp, 0.06);
   return out;
 }
 
@@ -1110,18 +905,15 @@ function spawnCometTrail(worldPos, dt){
   const n = Math.floor(cometTrailAcc);
   if (n <= 0) return;
   cometTrailAcc -= n;
-
-  cometDir.copy(worldPos).sub(cometPrev);
+  const cometDir = new THREE.Vector3().copy(worldPos).sub(cometPrev);
   const len = cometDir.length();
   if (len > 0.0001) cometDir.multiplyScalar(1 / len);
   else cometDir.set(0, 1, 0);
-
   viewerEndWorldPos(tmpViewerEnd);
 
   for (let s=0; s<n; s++){
     const i = pCursor;
     pCursor = (pCursor + 1) % MAX_PARTICLES;
-
     alive[i] = COMET_TRAIL_LIFE;
     maxLife[i] = COMET_TRAIL_LIFE;
     attractMul[i] = COMET_ATTRACT_MUL;
@@ -1129,16 +921,13 @@ function spawnCometTrail(worldPos, dt){
     const sx = worldPos.x + (Math.random()-0.5)*0.024;
     const sy = worldPos.y + (Math.random()-0.5)*0.024;
     const sz = worldPos.z + (Math.random()-0.5)*0.024;
-
     positions[i*3+0] = sx;
     positions[i*3+1] = sy;
     positions[i*3+2] = sz;
 
-    const back = 0.55 + Math.random()*0.70;
-    let vx = -cometDir.x * back + (Math.random()-0.5)*0.06;
-    let vy = -cometDir.y * back + (0.10 + Math.random()*0.22);
-    let vz = -cometDir.z * back + (Math.random()-0.5)*0.06;
-
+    let vx = -cometDir.x * (0.55 + Math.random()*0.70) + (Math.random()-0.5)*0.06;
+    let vy = -cometDir.y * (0.55 + Math.random()*0.70) + (0.10 + Math.random()*0.22);
+    let vz = -cometDir.z * (0.55 + Math.random()*0.70) + (Math.random()-0.5)*0.06;
     tmpDir.copy(tmpViewerEnd).sub(tmpSpawn.set(sx,sy,sz));
     const d2 = tmpDir.length();
     if (d2 > 0.0001){
@@ -1147,31 +936,15 @@ function spawnCometTrail(worldPos, dt){
       vy += tmpDir.y * COMET_TO_VIEWER_PUSH;
       vz += tmpDir.z * COMET_TO_VIEWER_PUSH;
     }
-
     velocity[i*3+0] = vx;
     velocity[i*3+1] = vy;
     velocity[i*3+2] = vz;
-
     targetX[i] = tmpViewerEnd.x;
     targetY[i] = tmpViewerEnd.y;
     targetZ[i] = tmpViewerEnd.z;
-
-    // ✅ Cometa alternado dorado/blanco
-    const alt = (COMET_ALT++ & 1);
-    if (alt === 0){
-      colors[i*3+0] = 0.98;
-      colors[i*3+1] = 0.82 + 0.12*Math.random();
-      colors[i*3+2] = 0.28 + 0.10*Math.random();
-    } else {
-      const w = 0.95 + 0.05*Math.random();
-      colors[i*3+0] = w;
-      colors[i*3+1] = w;
-      colors[i*3+2] = 1.0;
-    }
-
+    setCometTrailColor(i);
     alphas[i] = 1.0;
   }
-
   pGeom.attributes.position.needsUpdate = true;
   pGeom.attributes.color.needsUpdate = true;
   pGeom.attributes.aAlpha.needsUpdate = true;
@@ -1179,7 +952,6 @@ function spawnCometTrail(worldPos, dt){
 
 function updateCometIntro(t, dt){
   if (!COMET_ENABLED) return;
-
   if (t >= INTRO_NO_MIDI_SECONDS){
     cometSprite.visible = false;
     cometMat.opacity = 0.0;
@@ -1188,36 +960,25 @@ function updateCometIntro(t, dt){
   }
 
   cometSprite.visible = true;
-
-  // ✅ Cabeza del cometa: dorado ↔ blanco (suave)
-  const ct = 0.5 + 0.5*Math.sin(t * 5.2);
-  cometMat.color.setRGB(1.0, lerp(1.0, 0.80, ct), lerp(1.0, 0.30, ct));
-
+  const mix = 0.5 + 0.5*Math.sin(t * 5.0);
+  cometMat.color.setRGB(1.0, 0.84 + 0.10*(1-mix), 0.55 + 0.45*mix);
   const p = Math.max(0, Math.min(1, t / INTRO_NO_MIDI_SECONDS));
-  const fadeIn  = smoothstep01(p / 0.10);
-  const fadeOut = 1.0 - smoothstep01((p - 0.92) / 0.08);
-  cometMat.opacity = 0.95 * fadeIn * fadeOut;
+  const fadeIn  = p < 0.10 ? p / 0.10 : 1;
+  const fadeOut = p > 0.92 ? 1 - ((p - 0.92) / 0.08) : 1;
+  cometMat.opacity = 0.95 * Math.max(0, Math.min(1, fadeIn * fadeOut));
 
-  const u = smoothstep01(p) * COMET_TURNS;
-  // Zig-zag comet path
-const camPos = camera.getWorldPosition(tmpPos);
-camera.getWorldDirection(tmpCamDir).normalize();
-tmpCamUp.set(0,1,0).applyQuaternion(camera.quaternion).normalize();
-tmpCamRight.copy(tmpCamDir).cross(tmpCamUp).normalize();
+  const camPos = camera.getWorldPosition(tmpPos);
+  camera.getWorldDirection(tmpCamDir).normalize();
+  tmpCamUp.set(0,1,0).applyQuaternion(camera.quaternion).normalize();
+  tmpCamRight.copy(tmpCamDir).cross(tmpCamUp).normalize();
 
-// progress
-const pr = Math.max(0, Math.min(1, t / INTRO_NO_MIDI_SECONDS));
-// Base forward motion
-const z = 0.6 + pr * 0.6;
-const x = Math.sin(pr * 10.0) * 0.30;
-const y = Math.sin(pr * 6.0) * 0.15;
-
-// compute world pos
-cometPos.copy(camPos)
-  .addScaledVector(tmpCamDir, z)
-  .addScaledVector(tmpCamRight, x)
-  .addScaledVector(tmpCamUp, y);
-
+  const z = 0.6 + p * 0.6;
+  const x = Math.sin(p * 10.0) * 0.30;
+  const y = Math.sin(p * 6.0) * 0.15;
+  cometPos.copy(camPos)
+    .addScaledVector(tmpCamDir, z)
+    .addScaledVector(tmpCamRight, x)
+    .addScaledVector(tmpCamUp, y);
 
   cometSprite.position.copy(cometPos);
   const pulse = 0.80 + 0.20*Math.sin(t * 6.8);
@@ -1231,100 +992,43 @@ cometPos.copy(camPos)
   cometPrev.copy(cometPos);
 }
 
-// ==================== VIBRACIÓN MÓVIL (cola para R+L) ====================
-let lastMobileVibeAt = -999;     // última vibración real ejecutada
-let mobileVibeTimer = null;      // timer para vibración diferida
-let mobileVibePending = 0;       // cuántas peticiones están en cola (R/L pueden sumar)
-
+// ==================== VIBRACIÓN MÓVIL ====================
+let lastMobileVibeAt = -999;
+let mobileVibeTimer = null;
+let mobileVibePending = 0;
 function doMobileVibrateNow(){
   if (!("vibrate" in navigator)) return;
   lastMobileVibeAt = performance.now() / 1000;
-  // Una vibración corta y "limpia". Si se llama varias veces, el navegador suele reemplazar la anterior.
   navigator.vibrate(MOBILE_VIBRATION_MS);
 }
-
 function requestMobileVibrate(){
   if (!("vibrate" in navigator)) return;
-
   mobileVibePending++;
-
   const now = performance.now() / 1000;
   const nextAllowed = lastMobileVibeAt + MOBILE_MIN_GAP;
-
-  // Si podemos vibrar ya → vibramos y consumimos 1 petición.
   if (now >= nextAllowed){
     mobileVibePending = Math.max(0, mobileVibePending - 1);
     doMobileVibrateNow();
     return;
   }
-
-  // Si no, programamos UNA vibración cuando toque (si no hay ya un timer).
   if (mobileVibeTimer) return;
-
   const waitMs = Math.max(0, (nextAllowed - now) * 1000);
   mobileVibeTimer = setTimeout(() => {
     mobileVibeTimer = null;
     if (mobileVibePending > 0){
-      mobileVibePending = 0; // las agrupamos: 1 vibración representa todas las peticiones acumuladas
+      mobileVibePending = 0;
       doMobileVibrateNow();
     }
   }, waitMs);
 }
 
-
 // ==================== HÁPTICA + MIDI ====================
-let rightHaptic = null;
-let leftHaptic = null;
-
-let rightTimes = [];
-let leftTimes  = [];
-let rightIdx = 0;
-let leftIdx  = 0;
-
-let lastVideoTimeForLoop = 0;
-let lastPulseRightAt = -999;
-let lastPulseLeftAt  = -999;
-
-function updateHaptics(session){
-  rightHaptic = null;
-  leftHaptic = null;
-
-  for (const src of session.inputSources){
-    if (!src.gamepad) continue;
-    const acts = src.gamepad.hapticActuators;
-    if (!acts || acts.length === 0) continue;
-
-    if (src.handedness === "right") rightHaptic = acts[0];
-    if (src.handedness === "left")  leftHaptic  = acts[0];
-  }
-
-  log(rightHaptic ? "✅ Háptica derecha OK" : "ℹ️ Sin háptica derecha (modo móvil)");
-  log(leftHaptic  ? "✅ Háptica izquierda OK" : "ℹ️ Sin háptica izquierda (modo móvil)");
-}
-
-function pulseController(actuator){
-  if (!actuator) return false;
-  try{ actuator.pulse(HAPTIC_INTENSITY, HAPTIC_DURATION_MS); return true; }catch{ return false; }
-}
-
-function resyncIndex(times, midiTime){
-  let lo = 0, hi = times.length;
-  while (lo < hi){
-    const mid = (lo + hi) >> 1;
-    if (times[mid] <= midiTime) lo = mid + 1;
-    else hi = mid;
-  }
-  return lo;
-}
-
 function tickHand(times, which, videoTime, midiTime){
   if (times.length === 0) return;
-
   if (which === "R"){
     while (rightIdx < times.length){
       const nt = times[rightIdx];
-      const diff = nt - midiTime;
-      if (diff <= HAPTIC_WINDOW){
+      if (nt - midiTime <= HAPTIC_WINDOW){
         if (videoTime - lastPulseRightAt > MIN_PULSE_GAP){
           const ok = pulseController(rightHaptic);
           if (!ok) requestMobileVibrate();
@@ -1332,12 +1036,11 @@ function tickHand(times, which, videoTime, midiTime){
 
           if (controllerRightObj){
             controllerRightObj.getWorldPosition(tmpSpawn);
-            spawnParticlesFrom(tmpSpawn, 0.55, true);
+            spawnParticlesFrom(tmpSpawn, true);
           } else {
-            spawnParticlesFrom(pickMobileSpawn(true), 0.55, true);
+            spawnParticlesFrom(pickMobileSpawn(true), true);
           }
-          // also spawn from corner
-          spawnParticlesFrom(pickMobileSpawn(true), 0.55, true);
+          spawnParticlesFrom(pickMobileSpawn(true), true);
         }
         rightIdx++;
         continue;
@@ -1347,25 +1050,20 @@ function tickHand(times, which, videoTime, midiTime){
   } else {
     while (leftIdx < times.length){
       const nt = times[leftIdx];
-      const diff = nt - midiTime;
-      if (diff <= HAPTIC_WINDOW){
+      if (nt - midiTime <= HAPTIC_WINDOW){
         if (videoTime - lastPulseLeftAt > MIN_PULSE_GAP){
           const ok = pulseController(leftHaptic);
           if (!ok) requestMobileVibrate();
-
           lastPulseLeftAt = videoTime;
           frameEnergy = Math.min(1.0, frameEnergy + 0.16);
 
           if (controllerLeftObj){
             controllerLeftObj.getWorldPosition(tmpSpawn);
-            spawnParticlesFrom(tmpSpawn, 0.90, false);
+            spawnParticlesFrom(tmpSpawn, false);
           } else {
-            spawnParticlesFrom(pickMobileSpawn(false), 0.90, false);
+            spawnParticlesFrom(pickMobileSpawn(false), false);
           }
-          // also spawn from corner
-          spawnParticlesFrom(pickMobileSpawn(false), 0.90, false);
-
-          spawnLeftViewerParticles();
+          spawnParticlesFrom(pickMobileSpawn(false), false);
         }
         leftIdx++;
         continue;
@@ -1377,7 +1075,6 @@ function tickHand(times, which, videoTime, midiTime){
 
 function tickHaptics(videoTime){
   if (rightTimes.length === 0 && leftTimes.length === 0) return;
-
   if (videoTime + 0.05 < lastVideoTimeForLoop){
     const mr = Math.max(0, videoTime - MIDI_OFFSET_RIGHT);
     const ml = Math.max(0, videoTime - MIDI_OFFSET_LEFT);
@@ -1385,16 +1082,13 @@ function tickHaptics(videoTime){
     leftIdx  = resyncIndex(leftTimes,  ml);
   }
   lastVideoTimeForLoop = videoTime;
-
   const midiTimeR = videoTime - MIDI_OFFSET_RIGHT;
   const midiTimeL = videoTime - MIDI_OFFSET_LEFT;
-
   if (midiTimeR >= 0) tickHand(rightTimes, "R", videoTime, midiTimeR);
   if (midiTimeL >= 0) tickHand(leftTimes,  "L", videoTime, midiTimeL);
 }
 
-// ==================== RESET DE EXPERIENCIA (sin recargar) ====================
-// Nota: esto NO elimina nada; solo reinicia contadores/estado para poder iniciar de nuevo.
+// ==================== RESET ====================
 function resetMidiHapticsState(){
   rightIdx = 0;
   leftIdx  = 0;
@@ -1402,8 +1096,6 @@ function resetMidiHapticsState(){
   lastPulseRightAt = -999;
   lastPulseLeftAt  = -999;
   lastMobileVibeAt = -999;
-
-  // Si ya tenemos los tiempos MIDI cargados, resincroniza con el tiempo actual del vídeo
   if (rightTimes.length || leftTimes.length){
     const mr = Math.max(0, video.currentTime - MIDI_OFFSET_RIGHT);
     const ml = Math.max(0, video.currentTime - MIDI_OFFSET_LEFT);
@@ -1411,54 +1103,54 @@ function resetMidiHapticsState(){
     if (leftTimes.length)  leftIdx  = resyncIndex(leftTimes,  ml);
   }
 }
-
 function resetParticlesState(){
   pCursor = 0;
+  titleAcc = 0;
+  cometTrailAcc = 0;
+  cometInited = false;
   for (let i=0;i<MAX_PARTICLES;i++){
     alive[i] = 0;
     alphas[i] = 0;
-    positions[i*3+1] = -999; // fuera de cámara como en init
+    positions[i*3+1] = -999;
   }
-  if (pGeom?.attributes?.position) pGeom.attributes.position.needsUpdate = true;
-  if (pGeom?.attributes?.aAlpha)   pGeom.attributes.aAlpha.needsUpdate   = true;
+  pGeom.attributes.position.needsUpdate = true;
+  pGeom.attributes.aAlpha.needsUpdate   = true;
 }
-
+function resetMuralState(){
+  for (const child of [...muralRoot.children]){
+    if (child.material?.map) child.material.map.dispose?.();
+    child.geometry?.dispose?.();
+    child.material?.dispose?.();
+    muralRoot.remove(child);
+  }
+  triggeredLines.length = 0;
+  nextLineIndex = 0;
+  muralInitialized = false;
+}
 function resetExperienceState(){
-  // Reinicio visual + MIDI/háptica + partículas
   try{
     video.pause();
-    if (video.ended || video.currentTime > 0.001){
-      video.currentTime = 0;
-    }
+    if (video.ended || video.currentTime > 0.001) video.currentTime = 0;
   }catch{}
-  clearMural();
-  nextCue = 0;
   prevVideoT = 0;
   resetMidiHapticsState();
   resetParticlesState();
+  resetMuralState();
 }
 
-
 // ==================== RENDER LOOP ====================
-renderer.setAnimationLoop(()=>{
+let prevVideoT = 0;
+renderer.setAnimationLoop(() => {
   if (video.readyState >= 2) videoTex.needsUpdate = true;
-
   scene.updateMatrixWorld(true);
   updateVideoCornersWorld();
 
   const t = video.currentTime;
-
-  while (nextCue < cues.length && t >= cues[nextCue].t){
-    spawnHaikuCue(cues[nextCue]);
-    nextCue++;
-  }
-
   const dt = Math.max(0, t - prevVideoT);
   prevVideoT = t;
 
   updateMural(t);
   updateTitleParticles(t, dt);
-
   tickHaptics(t);
   updateCometIntro(t, dt);
 
@@ -1473,29 +1165,20 @@ renderer.setAnimationLoop(()=>{
 
 // ==================== BOTONES ====================
 const btnStart = document.getElementById("startExperience");
-
-// ✅ Si la experiencia ya terminó, recargamos en el siguiente "Iniciar" (gesto de usuario)
 let NEEDS_RELOAD_AFTER_END = false;
-
-
 
 async function enter(mode){
   const s = await navigator.xr.requestSession(mode,{
     optionalFeatures:["local-floor","bounded-floor","hand-tracking"]
   });
   renderer.xr.setSession(s);
-
-  // ✅ aplica tamaño correcto según tipo de XR (móvil vs visor)
   applyParticlePointSize(s);
-
   mapGrips(s);
   updateHaptics(s);
 
   s.addEventListener("inputsourceschange", () => {
     mapGrips(s);
     updateHaptics(s);
-
-    // ✅ re-evalúa: algunos móviles cambian inputSources tarde
     applyParticlePointSize(s);
   });
 
@@ -1510,94 +1193,55 @@ async function enter(mode){
 }
 
 btnStart.onclick = async () => {
-  if (NEEDS_RELOAD_AFTER_END) {
-    // Ya se terminó una sesión anterior: reinicia estado interno (sin recargar)
+  if (NEEDS_RELOAD_AFTER_END){
     NEEDS_RELOAD_AFTER_END = false;
     resetExperienceState();
   }
 
-  try {
-    loadPristinaFontNonBlocking();
+  try{
     drawGradient(0, 0);
-
-    // en modo plano
     applyParticlePointSize(null);
 
     video.muted = false;
     video.volume = 1.0;
     await video.play();
-    log("▶ Vídeo iniciado (con sonido)");
 
-// ✅ Ahora que el usuario ha iniciado, mostramos la escena
-screen.visible = true;
-frameGroup.visible = true;
-points.visible = true; // opcional: partículas
+    screen.visible = true;
+    frameGroup.visible = true;
+    points.visible = true;
 
     try{
-      log("⏳ Cargando MIDI derecha...");
       rightTimes = await loadMidiTimes(MIDI_RIGHT_URL);
-      log("✅ MIDI derecha OK (" + rightTimes.length + " notas)");
-
-      log("⏳ Cargando MIDI izquierda...");
-      leftTimes = await loadMidiTimes(MIDI_LEFT_URL);
-      log("✅ MIDI izquierda OK (" + leftTimes.length + " notas)");
-
+      leftTimes  = await loadMidiTimes(MIDI_LEFT_URL);
       const mr = Math.max(0, video.currentTime - MIDI_OFFSET_RIGHT);
       const ml = Math.max(0, video.currentTime - MIDI_OFFSET_LEFT);
       rightIdx = resyncIndex(rightTimes, mr);
       leftIdx  = resyncIndex(leftTimes,  ml);
-
-      log("🟣 Listo. Offsets: R=" + MIDI_OFFSET_RIGHT + "s, L=" + MIDI_OFFSET_LEFT + "s");
-
-      // auto enter AR
-      try{
-        const ok = await navigator.xr.isSessionSupported("immersive-ar");
-        if(ok) await enter("immersive-ar");
-        else log("AR no soportado");
-      }catch(e){ log("AR error: "+e.message); }
-
-      log(("vibrate" in navigator) ? "📳 Vibración móvil disponible" : "ℹ️ Vibración móvil NO disponible (iOS suele bloquear)");
     }catch(e){
       log("⚠️ MIDI/háptica no disponibles: " + (e?.message || e));
     }
 
-    
-    
-
-  } catch (e) {
+    try{
+      const ok = await navigator.xr.isSessionSupported("immersive-ar");
+      if (ok) await enter("immersive-ar");
+      else overlay.style.display = "none";
+    }catch(e){
+      log("AR error: " + e.message);
+      overlay.style.display = "none";
+    }
+  }catch(e){
     log("❌ No se pudo iniciar: " + (e?.message || e));
   }
 };
 
-
-window.addEventListener("resize", ()=>{
+window.addEventListener("resize", () => {
   camera.aspect = innerWidth/innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
-
-  // si rota el móvil en XR/plano
   applyParticlePointSize(renderer.xr.getSession?.() ?? null);
 });
 
-log("✅ App cargada. Pulsa “Iniciar experiencia”.");
+log("✅ App cargada.");
 </script>
 </body>
 </html>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
