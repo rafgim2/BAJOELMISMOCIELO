@@ -138,3 +138,4 @@ export const HAIKU_LANGUAGES = [
     "rtl": false
   }
 ];
+
